@@ -2,6 +2,9 @@
 
 Milestone: M10    Depends on: M10-04 step 3 (RE2/J on the runtime classpath)    Size: S
 
+## Status
+Step 2 done (2026-11-27, test developer, branch `M10-04c-ship-third-party-notices`): `desktopApp/src/test/kotlin/dev/caerbannog/desktopapp/ShippedNoticesTest.kt`, 5 tests red. Contract the tests fix (architect may overrule): byte-equal copies in `desktopApp/appResources/common/` (`THIRD_PARTY_NOTICES.md`, `licenses/*`), `appResourcesRootDir` set in `desktopApp/build.gradle.kts`, and `THIRD_PARTY_NOTICES.md` mentions `appResources`. Packaged-app check on the current OS is by hand in step 3.
+
 ## Goal
 Every installer (`.dmg`, `.msi`, `.rpm`, `.deb`) contains `THIRD_PARTY_NOTICES.md` and the `licenses/` folder (at least `RE2J-LICENSE.txt`), so the BSD-3-Clause notice requirement is met for binary redistribution.
 
