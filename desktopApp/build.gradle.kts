@@ -41,8 +41,23 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+// M10-04c: one source of truth. The BSD-3-Clause notice (RE2/J) must ship in the binaries, so the root notices and
+// licence texts are copied at build time into the Compose `common` resources, which jpackage puts in every installer.
+val prepareShippedNotices by tasks.registering(Sync::class) {
+    from(rootProject.file("THIRD_PARTY_NOTICES.md"))
+    from(rootProject.file("licenses")) { into("licenses") }
+    into(layout.buildDirectory.dir("shippedResources/common"))
+}
+
+// Compose registers prepareAppResources lazily; wiring it by name keeps run, createDistributable and package* from
+// skipping the copy.
+tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(prepareShippedNotices) }
+
 tasks.test {
     useJUnitPlatform()
+    dependsOn(prepareShippedNotices)
+    // M10-04c: directory the shipped-notices test compares with the repo root files.
+    systemProperty("shippedNoticesDir", layout.buildDirectory.dir("shippedResources/common").get().asFile.path)
 }
 
 compose.desktop {
@@ -51,6 +66,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Rpm, TargetFormat.Deb)
             packageName = "Caerbannog"
+            appResourcesRootDir.set(layout.buildDirectory.dir("shippedResources"))
             // jpackage requires MAJOR > 0 (dotted MAJOR[.MINOR][.PATCH]); this is a packaging-format
             // version, unrelated to any app-visible version string.
             packageVersion = "1.1.1"
