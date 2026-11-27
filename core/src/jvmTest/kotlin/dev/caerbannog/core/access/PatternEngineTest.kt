@@ -90,4 +90,17 @@ class PatternEngineTest {
             assertTrue(engine.compile(pattern) is PatternCompilation.Compiled, "[$pattern] should be read")
         }
     }
+
+    /** M10-04d step 4: edges of the above-FF check (a regex over the pattern text). */
+    @Test
+    fun `the above FF check has no false positive on values up to FF, and the odd spellings are decided`() {
+        for (pattern in listOf("\\x{c3}", "\\xE9", "\\xC3\\xA9", "\\x{00e9}", "\\x{0000e9}", "\\x{00000000FF}", "\\x{0}", "\\x{ff}", "[\\x{e9}-\\x{ff}]", "\\\\x{1}")) {
+            assertTrue(engine.compile(pattern) is PatternCompilation.Compiled, "[$pattern] should be read")
+        }
+        for (pattern in listOf("\\x{100}", "\\x{000100}", "\\x{FFFFFFFF}", "\\x{1000000000000}", "[a\\x{100}]", "[^\\x{FFF}]", "a\\x{1F600}b", "\\x{", "\\x{1", "\\x{}")) {
+            assertEquals(PatternCompilation.Rejected, engine.compile(pattern), "[$pattern] should be rejected")
+        }
+        // documented as conservative: an escaped backslash followed by text is rejected too (only ever "could not be read")
+        assertEquals(PatternCompilation.Rejected, engine.compile("\\\\x{100}"))
+    }
 }
