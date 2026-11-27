@@ -14,6 +14,8 @@ desktop app's runtime classpath (versions pinned in the Gradle build files).
 | dbus-java, secret-service, SLF4J | MIT |
 | OpenJDK runtime embedded by jpackage | GPL-2.0 with Classpath Exception |
 
+This file and the `licenses/` folder ship inside every installer: the `desktopApp` build copies them into `desktopApp/build/shippedResources/common` (task `prepareShippedNotices`), which becomes the app's `resources` folder (macOS `Caerbannog.app/Contents/app/resources`, Windows `app\resources`, Linux `lib/app/resources`).
+
 The BSD-3-Clause notice of RE2/J (required for binary redistribution, which the installers are) is kept in `licenses/RE2J-LICENSE.txt`. The licence of RE2/J was read from the GitHub tag `re2j-1.9` (the jar carries no LICENSE file; its pom says "Go License", the BSD-3-Clause text of the Go project); the licence of JSpecify 1.0.1 (Apache-2.0) from its pom, both on 2026-11-27.
 
 Test-only dependencies (JUnit, Testcontainers 2.0.5 (MIT, from M2-10; modules `testcontainers`, `testcontainers-junit-jupiter`, `testcontainers-rabbitmq`), Ktor mock engine, and, from M8-13, `com.rabbitmq:amqp-client` 5.37.0, the RabbitMQ Java AMQP 0-9-1 client; used under its Apache-2.0 license option, the client being offered under Apache-2.0, MPL-2.0 or GPL-2.0-or-later) are not shipped in the installers. `amqp-client` is added to test source sets only (approved by the product owner on 2026-11-09) and must never appear on the runtime classpath of `desktopApp` or `mcp-server`.

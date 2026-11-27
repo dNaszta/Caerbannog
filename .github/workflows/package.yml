@@ -59,6 +59,15 @@ jobs:
       - name: Build installer
         shell: bash
         run: ./gradlew :desktopApp:${{ matrix.task }} --no-daemon
+      # M10-04c: the BSD-3-Clause notice must ship in the binaries. Linux only; jpackage output is listed, not unpacked.
+      - name: Check the package ships the third-party notices
+        if: matrix.task == 'packageDeb' || matrix.task == 'packageRpm'
+        shell: bash
+        run: |
+          pkg=$(ls ${{ matrix.glob }} | head -n 1)
+          if [ "${{ matrix.task }}" = "packageDeb" ]; then list=$(dpkg -c "$pkg"); else list=$(rpm -qlp "$pkg"); fi
+          echo "$list" | grep -q 'THIRD_PARTY_NOTICES.md' || { echo "THIRD_PARTY_NOTICES.md missing from $pkg"; exit 1; }
+          echo "$list" | grep -q 'licenses/RE2J-LICENSE.txt' || { echo "RE2J-LICENSE.txt missing from $pkg"; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: installer-${{ matrix.task }}

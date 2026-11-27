@@ -3,6 +3,7 @@
 Milestone: M10    Depends on: M10-04 step 3 (RE2/J on the runtime classpath)    Size: S
 
 ## Status
+Step 3 done (2026-11-27, senior developer): `prepareShippedNotices` Sync task, `appResourcesRootDir`, `prepareAppResources` and `test` wiring; 5 of 5 `ShippedNoticesTest` and the whole `:desktopApp:test` green; `createDistributable` on macOS ships both files in `Caerbannog.app/Contents/app/resources` (`THIRD_PARTY_NOTICES.md`, `licenses/RE2J-LICENSE.txt`); Linux CI check added to `package.yml` (not run here); Windows and Linux installers not built here. Step 4 (verify) and step 5 (review) next.
 Step 2 done; step 2b (architect ruling, see below): test contract changes to a build-dir copy, tests must be adapted before step 3. Step 2 done (2026-11-27, test developer, branch `M10-04c-ship-third-party-notices`): `desktopApp/src/test/kotlin/dev/caerbannog/desktopapp/ShippedNoticesTest.kt`, 5 tests red. Adapted to architect ruling 4 (2026-11-27): tests read the `shippedNoticesDir` system property (only that property is wired in `tasks.test`; `dependsOn(prepareShippedNotices)`, the Sync task, `appResourcesRootDir` and `prepareAppResources` wiring are left to the senior developer), compare bytes with the repo root files, assert the build file has `appResourcesRootDir` and `prepareShippedNotices`, and that `THIRD_PARTY_NOTICES.md` mentions `shippedResources`. Packaged-app check on the current OS is by hand in step 3.
 
 ## Architect ruling (2026-11-27)
