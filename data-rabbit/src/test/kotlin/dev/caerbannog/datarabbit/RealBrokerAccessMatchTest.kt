@@ -38,7 +38,14 @@ import java.util.UUID
 @Tag("broker")
 @Testcontainers(disabledWithoutDocker = true)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class RealBrokerAccessMatchTest {
+open class RealBrokerAccessMatchTest {
+    /** The image the table runs on; `RealBrokerAccessMatchOldestImageTest` (M10-04d) runs the same table on the oldest pinned 4.x image. */
+    protected open val image: String = BrokerImages.CURRENT_4X
+    protected open val tag: String = "m10-04"
+
+    /** Rows where this image's broker answers differently from the table (measured on the image, written down by id with the reason); empty for the pinned current image. */
+    protected open val brokerAnswerOfRow: Map<String, BrokerAnswer> = emptyMap()
+
     private lateinit var env: AccessEnv
     private val user = "m10-04-" + UUID.randomUUID().toString().take(8)
     private val vhost = AccessMatchCases.VHOST
@@ -46,11 +53,11 @@ class RealBrokerAccessMatchTest {
 
     @BeforeAll
     fun start() {
-        env = AccessEnv("M10-04", accessBroker().also { it.start() })
+        env = AccessEnv("M10-04", accessBroker(image = image).also { it.start() })
         val overview = env.http.get("/api/overview", env.guest).obj
         val pcre = runCatching { env.container.execInContainer("rabbitmqctl", "eval", "re:version().") }.getOrNull()?.let { (it.stdout + it.stderr).trim().take(120) }
-        println("[M10-04] image=${BrokerImages.CURRENT_4X} rabbitmq=${overview?.field("rabbitmq_version")} erlang=${overview?.field("erlang_version")} pcre(re:version)=$pcre")
-        AccessFacts.note("M10-04", "image=${BrokerImages.CURRENT_4X} rabbitmq=${overview?.field("rabbitmq_version")} erlang=${overview?.field("erlang_version")} pcre(re:version)=$pcre")
+        println("[M10-04] image=$image rabbitmq=${overview?.field("rabbitmq_version")} erlang=${overview?.field("erlang_version")} pcre(re:version)=$pcre")
+        AccessFacts.note("M10-04", "image=$image rabbitmq=${overview?.field("rabbitmq_version")} erlang=${overview?.field("erlang_version")} pcre(re:version)=$pcre")
         env.addUser(user, "", vhost)
         prepareObjects()
     }
@@ -72,6 +79,7 @@ class RealBrokerAccessMatchTest {
         val streams = sortedSetOf<String>()
         for (c in cases) {
             val q = c.question
+            if (q.name.encodeToByteArray().size > 255 && c.operation != CaseOperation.StreamPublisher) continue // M10-04d: an AMQP short string cannot carry it; a stream name can be longer
             when (c.operation) {
                 CaseOperation.PublishToExchange -> if (!q.name.startsWith("amq.")) exchanges += q.name
                 CaseOperation.BasicGet, CaseOperation.BasicConsume -> queues += q.name
@@ -88,6 +96,15 @@ class RealBrokerAccessMatchTest {
         }
         check(result == "allowed") { "could not prepare the objects: $result" }
         streams.forEach { check(streamOp(env, "guest", "guest") { e -> e.streamCreator().stream(it).create() } == "allowed") { "stream $it not created" } }
+        // M10-04d: a stream just created has no leader for a moment ("Not leader available" for the first one); wait on the condition, bounded
+        streams.forEach { name ->
+            val deadline = System.nanoTime() + 30_000_000_000L
+            val path = "/api/queues/${env.encode(vhost)}/${env.encode(name)}"
+            while (env.http.get(path, env.guest).obj?.field("leader") in listOf(null, "", "null", "<absent>")) {
+                check(System.nanoTime() < deadline) { "stream ${name.take(20)} (${name.length} chars) has no leader after 30 s" }
+                Thread.sleep(200)
+            }
+        }
     }
 
     private class Outcome(val case: AccessMatchCase, val broker: String, val brokerRaw: String, val matcher: String)
@@ -104,14 +121,14 @@ class RealBrokerAccessMatchTest {
         writeAnswers(outcomes)
         val skipped = cases.size - outcomes.size
         println("[M10-04] rows=${cases.size} run=${outcomes.size} skipped(MQTT, the matcher takes no MQTT topic)=$skipped")
-        val brokerFailures = outcomes.filter { it.broker != it.case.broker.name }.map {
-            "BROKER   ${it.case.describe}: table says ${it.case.broker}, broker did ${it.broker} (${it.brokerRaw.take(120)})"
+        val brokerFailures = outcomes.filter { it.broker != (brokerAnswerOfRow[it.case.id] ?: it.case.broker).name }.map {
+            "BROKER   ${it.case.describe}: table says ${brokerAnswerOfRow[it.case.id] ?: it.case.broker}, broker did ${it.broker} (${it.brokerRaw.take(120)})"
         }
         val matcherFailures = outcomes.filter { it.matcher != it.case.expect.name }.map {
             "MATCHER  ${it.case.describe}: expected ${it.case.expect}, matcher said ${it.matcher}; broker said ${it.broker}"
         }
         val failures = brokerFailures + matcherFailures
-        assertTrue(failures.isEmpty(), "${failures.size} disagreement(s) of ${outcomes.size} rows:\n" + failures.take(60).joinToString("\n") + if (failures.size > 60) "\n... and ${failures.size - 60} more, all in build/m10-04-live-answers.tsv" else "")
+        assertTrue(failures.isEmpty(), "${failures.size} disagreement(s) of ${outcomes.size} rows:\n" + failures.take(60).joinToString("\n") + if (failures.size > 60) "\n... and ${failures.size - 60} more, all in build/$tag-live-answers.tsv" else "")
     }
 
     private fun matcherAnswer(matcher: Result<AccessMatcher>, case: AccessMatchCase): String = try {
@@ -173,7 +190,7 @@ class RealBrokerAccessMatchTest {
     private fun removeExchange(name: String) { env.admin("DELETE", "/api/exchanges/${env.encode(vhost)}/${env.encode(name)}") }
 
     private fun writeAnswers(outcomes: List<Outcome>) {
-        val file = File("build/m10-04-live-answers.tsv")
+        val file = File("build/$tag-live-answers.tsv")
         file.parentFile.mkdirs()
         file.writeText("id\tbroker\tmatcher\tbroker_raw\tcase\n" + outcomes.joinToString("\n") { o ->
             listOf(o.case.id, o.broker, o.matcher, AccessSecrets.sanitise(o.brokerRaw.take(100)), o.case.describe).joinToString("\t") { it.replace("\t", " ").replace("\n", "\\n") }
