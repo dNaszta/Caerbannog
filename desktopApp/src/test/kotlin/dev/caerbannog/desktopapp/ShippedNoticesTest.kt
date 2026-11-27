@@ -7,15 +7,18 @@ import kotlin.test.assertTrue
 
 /**
  * M10-04c: the installers must carry THIRD_PARTY_NOTICES.md and the licenses/ folder (BSD-3-Clause notice of
- * RE2/J for binary redistribution). The contract: `desktopApp/appResources/common/` (the Compose
- * `appResourcesRootDir/common` convention, copied into every installer) holds byte-equal copies of the repo
- * root file and of every file in the root `licenses/` folder, and the Gradle build points at it.
+ * RE2/J for binary redistribution). The contract (architect ruling): the Gradle Sync task `prepareShippedNotices`
+ * fills `build/shippedResources/common` (the Compose `appResourcesRootDir/common` convention, copied into every
+ * installer) with the repo root file and the root `licenses/` folder; `tasks.test` passes that directory as the
+ * system property `shippedNoticesDir`. No committed duplicates.
  */
 class ShippedNoticesTest {
     // Gradle runs module tests with the module directory as working directory.
     private val moduleDir = File(System.getProperty("user.dir"))
     private val repoRoot = moduleDir.parentFile
-    private val shipped = File(moduleDir, "appResources/common")
+    private val shipped = File(
+        System.getProperty("shippedNoticesDir") ?: error("System property shippedNoticesDir is not set by tasks.test"),
+    )
 
     @Test
     fun `app resources contain THIRD_PARTY_NOTICES md equal to the repo copy`() {
@@ -49,12 +52,14 @@ class ShippedNoticesTest {
         val build = File(moduleDir, "build.gradle.kts").readText()
         assertTrue(build.contains("appResourcesRootDir"),
             "desktopApp/build.gradle.kts does not set appResourcesRootDir, so the installers would not ship the notices")
+        assertTrue(build.contains("prepareShippedNotices"),
+            "desktopApp/build.gradle.kts does not register prepareShippedNotices, so nothing copies the notices")
     }
 
     @Test
     fun `notices file says where it is shipped`() {
         val text = File(repoRoot, "THIRD_PARTY_NOTICES.md").readText()
-        assertTrue(text.contains("appResources"),
-            "THIRD_PARTY_NOTICES.md must mention where the notices are shipped (desktopApp/appResources)")
+        assertTrue(text.contains("shippedResources"),
+            "THIRD_PARTY_NOTICES.md must mention where the notices are shipped (shippedResources)")
     }
 }

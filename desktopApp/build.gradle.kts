@@ -43,6 +43,9 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // M10-04c: directory the shipped-notices test compares with the repo root files. Senior developer: add
+    // dependsOn(prepareShippedNotices) here when registering the Sync task (architect ruling 4).
+    systemProperty("shippedNoticesDir", layout.buildDirectory.dir("shippedResources/common").get().asFile.path)
 }
 
 compose.desktop {
