@@ -79,4 +79,15 @@ class PatternEngineTest {
             try { compiled.containsMatchIn(name) } catch (e: Throwable) { error("match threw ${e.javaClass.name} for a name of ${name.length} chars: ${e.message}") }
         }
     }
+
+    /** M10-04d ruling: Erlang `re` has no UTF mode, so a brace escape above FF cannot be stored (400 `invalid_regexp`, NEW-119); RE2/J reads it, so the engine must reject it. */
+    @Test
+    fun `a character value above FF is rejected, one up to FF is read`() {
+        for (pattern in listOf("\\x{100}", "\\x{0100}", "\\x{10FFFF}", "[\\x{100}-\\x{200}]")) {
+            assertEquals(PatternCompilation.Rejected, engine.compile(pattern), "[$pattern] should be rejected")
+        }
+        for (pattern in listOf("\\x{e9}", "\\x{00e9}", "\\xe9")) {
+            assertTrue(engine.compile(pattern) is PatternCompilation.Compiled, "[$pattern] should be read")
+        }
+    }
 }
