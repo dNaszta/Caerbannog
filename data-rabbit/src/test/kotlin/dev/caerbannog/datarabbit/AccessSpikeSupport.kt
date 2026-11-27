@@ -221,7 +221,7 @@ auth_oauth2.algorithms.1 = RS256
 """
 
 /** A throwaway 4.x broker with the OAuth 2 backend, the static signing key, and the plugins of the brief. [extraConf] is appended. */
-internal fun accessBroker(extraConf: String = "", tls: Boolean = false, withInternalPlugins: Boolean = true): RabbitMQContainer {
+internal fun accessBroker(extraConf: String = "", tls: Boolean = false, withInternalPlugins: Boolean = true, image: String = BrokerImages.CURRENT_4X): RabbitMQContainer {
     val plugins = if (withInternalPlugins) arrayOf("rabbitmq_stream", "rabbitmq_stream_management", "rabbitmq_mqtt", "rabbitmq_auth_backend_oauth2")
     else arrayOf("rabbitmq_auth_backend_oauth2")
     val conf = buildString {
@@ -231,7 +231,7 @@ internal fun accessBroker(extraConf: String = "", tls: Boolean = false, withInte
         if (tls) append("management.ssl.port = 15671\nmanagement.ssl.cacertfile = /etc/rabbitmq/tls/ca.pem\nmanagement.ssl.certfile = /etc/rabbitmq/tls/server.pem\nmanagement.ssl.keyfile = /etc/rabbitmq/tls/server.key\n")
         append(extraConf)
     }
-    return brokerWithPlugins(BrokerImages.CURRENT_4X, *plugins)
+    return brokerWithPlugins(image, *plugins)
         .withCopyToContainer(Transferable.of(conf), "/etc/rabbitmq/conf.d/20-access-spike.conf")
         .withCopyToContainer(Transferable.of(AccessKeys.publicPem()), "/etc/rabbitmq/oauth/signing-key.pem")
         .apply {

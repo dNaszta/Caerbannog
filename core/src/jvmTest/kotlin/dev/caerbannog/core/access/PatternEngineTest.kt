@@ -50,4 +50,57 @@ class PatternEngineTest {
         val compiled = (engine.compile("(?i)Á") as PatternCompilation.Compiled).pattern
         assertTrue(compiled.containsMatchIn("あ"), "RE2/J folds byte C3 to E3; the broker said Refused for this row")
     }
+
+    /** M10-04d: patterns that stress RE2/J's limits (repeat counts, nesting, program size, escapes above the Unicode range, odd names). Any type of exception other than `PatternSyntaxException` fails here. */
+    @Test
+    fun `hostile patterns inside the 256 character limit never make compile throw`() {
+        val hostile = listOf(
+            "a{1001}", "a{1000}", "(a{1000}){1000}", "((a{100}){100}){100}", "(((a{50}){50}){50}){50}", "(a{500}){500}", "(?:a{1000}){2}",
+            "(".repeat(128) + ")".repeat(128), "(".repeat(200) + "a" + ")".repeat(200), "[".repeat(200), "(?:".repeat(80) + "a" + ")".repeat(80),
+            "\\x{110000}", "\\x{10FFFF}", "\\x{FFFFFFFF}", "\\x{}", "\\x{", "\\p{Foo}", "\\p{", "\\pZ", "\\P{L}", "[[:foo:]]", "[[:alpha:]", "[a-\\d]", "[\\d-z]",
+            "(?P<n>a)(?P<n>b)", "(?P<>a)", "(?P<1n>a)", "(?<n", "(?i", "(?i:", "(?-", "(?", "(?#comment)", "(?|a|b)", "(*UTF8)a", "(*ANYCRLF)a", "\\Qab", "\\Q\\E", "\\E",
+            "\\g{1}", "\\k<n>", "\\R", "\\X", "\\C", "\\G", "\\K", "\\h", "\\N", "\\8", "\\0", "\\o{101}", "\\cA", "\\ca", "\\c", "\\a\\e\\f",
+            "a**", "a+*", "a{,3}", "a{3,}", "a{99999999999}", "a{2}{3}", "(?:)*", "()*", "(|a)*", "^*", "$+", "\\b+", "\\B*",
+            "[\\x{100}-\\x{200}]", "[\\x{10FFFF}-\\x{0}]", "[\\p{L}-z]", "[^\\x00-\\x{10FFFF}]", "\\uFFFF", "\\U0001F600", "\\N{U+41}",
+            "\ud800", "\udfff\ud800", "\u0000", "a\u0000b", "é".repeat(100), "\uFFFD".repeat(100), "(?i)" + "ſ".repeat(50), "(?i)K", "(?i)k",
+        )
+        for (pattern in hostile) {
+            val result = try { engine.compile(pattern) } catch (e: Throwable) { error("compile threw ${e.javaClass.name} for [${pattern.take(40)}] (length ${pattern.length}): ${e.message}") }
+            if (result is PatternCompilation.Compiled) {
+                try { result.pattern.containsMatchIn("a") ; result.pattern.containsMatchIn("é") ; result.pattern.containsMatchIn("") } catch (e: Throwable) { error("matching threw ${e.javaClass.name} for [${pattern.take(40)}]: ${e.message}") }
+            }
+        }
+    }
+
+    @Test
+    fun `a name with characters above the Latin-1 range or a lone surrogate never makes the match throw`() {
+        val compiled = (engine.compile(".") as PatternCompilation.Compiled).pattern
+        for (name in listOf("\uD800", "\uDFFF", "a\uD800b", "\uD83D\uDE00", "\u0000", "\uFFFF", "あ".repeat(85))) {
+            try { compiled.containsMatchIn(name) } catch (e: Throwable) { error("match threw ${e.javaClass.name} for a name of ${name.length} chars: ${e.message}") }
+        }
+    }
+
+    /** M10-04d ruling: Erlang `re` has no UTF mode, so a brace escape above FF cannot be stored (400 `invalid_regexp`, NEW-119); RE2/J reads it, so the engine must reject it. */
+    @Test
+    fun `a character value above FF is rejected, one up to FF is read`() {
+        for (pattern in listOf("\\x{100}", "\\x{0100}", "\\x{10FFFF}", "[\\x{100}-\\x{200}]")) {
+            assertEquals(PatternCompilation.Rejected, engine.compile(pattern), "[$pattern] should be rejected")
+        }
+        for (pattern in listOf("\\x{e9}", "\\x{00e9}", "\\xe9")) {
+            assertTrue(engine.compile(pattern) is PatternCompilation.Compiled, "[$pattern] should be read")
+        }
+    }
+
+    /** M10-04d step 4: edges of the above-FF check (a regex over the pattern text). */
+    @Test
+    fun `the above FF check has no false positive on values up to FF, and the odd spellings are decided`() {
+        for (pattern in listOf("\\x{c3}", "\\xE9", "\\xC3\\xA9", "\\x{00e9}", "\\x{0000e9}", "\\x{00000000FF}", "\\x{0}", "\\x{ff}", "[\\x{e9}-\\x{ff}]", "\\\\x{1}")) {
+            assertTrue(engine.compile(pattern) is PatternCompilation.Compiled, "[$pattern] should be read")
+        }
+        for (pattern in listOf("\\x{100}", "\\x{000100}", "\\x{FFFFFFFF}", "\\x{1000000000000}", "[a\\x{100}]", "[^\\x{FFF}]", "a\\x{1F600}b", "\\x{", "\\x{1", "\\x{}")) {
+            assertEquals(PatternCompilation.Rejected, engine.compile(pattern), "[$pattern] should be rejected")
+        }
+        // documented as conservative: an escaped backslash followed by text is rejected too (only ever "could not be read")
+        assertEquals(PatternCompilation.Rejected, engine.compile("\\\\x{100}"))
+    }
 }

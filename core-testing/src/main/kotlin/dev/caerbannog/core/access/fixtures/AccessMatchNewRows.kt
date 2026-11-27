@@ -133,6 +133,30 @@ internal object AccessMatchNewRows {
         add("^a\\..*", "queue", Allowed, op = CaseOperation.QueueBind, rk = "a.b", cell = Cell.None, bindTo = "amq.topic", topic = CaseTopicRow("amq.topic", ".*", "^a\\..*"), note = "bind key a.b")
         add("^a\\..*", "queue", Refused, op = CaseOperation.QueueBind, rk = "b.c", cell = Cell.None, bindTo = "amq.topic", topic = CaseTopicRow("amq.topic", ".*", "^a\\..*"), note = "bind key b.c")
         add("^$", "queue", Allowed, AccessAction.ReadFromQueue, CaseOperation.ConsumeBoundQueue, cell = Cell.None, topic = CaseTopicRow("amq.topic", ".*", "^$"), note = "queue is bound to amq.topic by key a.b")
+        // --- M10-04d: limits and constructs that part A listed as not measured. The broker answers below are the first guess; the live test is the measurement and fails where they are wrong.
+        val p256 = "a?".repeat(127) + "a*"
+        pub(p256, "a", Allowed, note = "pattern of exactly 256 characters (AccessLimits.MAX_PATTERN)")
+        pub(p256 + "a", "a", Allowed, Unreadable, "AccessLimits.MAX_PATTERN: 257 characters", "257 characters: the matcher stops at 256 before the engine is asked")
+        pub("^.{255}$", "é".repeat(127) + "a", Allowed, note = "exchange name of 255 UTF-8 bytes (127 x é + a), the limit AccessLimits.MAX_NAME counts in bytes")
+        fun streamPub(pattern: String, name: String, broker: BrokerAnswer, expect: MatcherExpectation? = null, reason: String = "", note: String = "") =
+            add(pattern, name, broker, AccessAction.PublishToStream, CaseOperation.StreamPublisher, expect = expect, reason = reason, note = note)
+        streamPub("^.{255}$", "é".repeat(127) + "a", Allowed, note = "a stream name of 255 bytes")
+        streamPub("^.{256}$", "é".repeat(128), Allowed, Unreadable, "AccessLimits.MAX_NAME: 256 bytes", "a stream name of 256 UTF-8 bytes (128 x é): the stream protocol carries it, the broker applies the pattern, the matcher stops at 255 (an AMQP short string cannot carry it, so only a stream row can ask)")
+        // --- patterns far over the matcher's 256 character limit: the broker stores and applies them (the limit is the matcher's work bound, not the broker's)
+        for (length in listOf(258, 300, 512, 600, 800, 1000, 1001, 1002, 1003, 2000, 3000, 4000, 5002)) pub((if (length % 2 == 1) "^" else "") + "a?".repeat((length - 2) / 2) + "a*", "a", if (length >= 5002) CannotBeSet else Allowed, Unreadable, "AccessLimits.MAX_PATTERN: $length characters", "$length characters")
+        // --- escapes above the byte range, and bytes written as escapes (Erlang re without UTF mode)
+        pub("\\x{100}", "ex", CannotBeSet, reason = "character value above 255 without UTF mode")
+        pub("\\x{e9}", "é", Refused, note = "é is the two bytes C3 A9, not the byte E9")
+        pub("^\\x{c3}\\x{a9}$", "é", Allowed, note = "the two bytes of é written as escapes")
+        // --- \D and \s with a non-ASCII name (PCRE without UTF mode and without locale tables: ASCII classes only)
+        pub("^\\D$", "é", Refused, note = "é is two bytes, so one \\D is not enough")
+        pub("^\\D\\D$", "é", Allowed, note = "both bytes of é are non-digits")
+        pub("^\\D+$", "٣", Allowed, note = "ARABIC-INDIC DIGIT THREE is not an ASCII digit")
+        pub("^\\d+$", "٣", Refused)
+        pub("^a\\sb$", "a\u00a0b", Refused, note = "NO-BREAK SPACE is two bytes and not a space for \\s")
+        pub("^a\\s\\sb$", "a\u00a0b", Refused, note = "two bytes, but neither is a space")
+        pub("^a\\S\\Sb$", "a\u00a0b", Allowed, note = "both bytes of NO-BREAK SPACE are non-space")
+        pub("^a\\s+b$", "a\u2003b", Refused, note = "EM SPACE is not a space for \\s")
         return rows.toList()
     }
 }
