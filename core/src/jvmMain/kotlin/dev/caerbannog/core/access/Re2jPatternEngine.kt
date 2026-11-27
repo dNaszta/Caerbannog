@@ -10,6 +10,9 @@ import com.google.re2j.PatternSyntaxException
  */
 internal class Re2jPatternEngine : PatternEngine {
     override fun compile(pattern: String): PatternCompilation =
+        if (hasBraceEscapeAboveFf(pattern)) PatternCompilation.Rejected else compileWithRe2j(pattern)
+
+    private fun compileWithRe2j(pattern: String): PatternCompilation =
         try {
             val compiled = Pattern.compile(asByteChars(pattern))
             PatternCompilation.Compiled(CompiledPattern { name -> compiled.matcher(asByteChars(name)).find() })
@@ -17,10 +20,19 @@ internal class Re2jPatternEngine : PatternEngine {
             PatternCompilation.Rejected
         }
 
+    /**
+     * Erlang `re` has no UTF mode, so the broker cannot store `\x{100}` or higher (400 `invalid_regexp`, NEW-119), while RE2/J reads it. This is not a
+     * name-dependent difference, so it is a rejection here and not a [KnownDivergences] entry. It is conservative: `\\x{100}` (an escaped backslash
+     * followed by text) is rejected too, which only ever turns an answer into "could not be read".
+     */
+    private fun hasBraceEscapeAboveFf(pattern: String): Boolean = ABOVE_FF_BRACE_ESCAPE.containsMatchIn(pattern)
+
     private fun asByteChars(text: String): String {
         val bytes = text.encodeToByteArray()
         return String(CharArray(bytes.size) { (bytes[it].toInt() and 0xFF).toChar() })
     }
 }
+
+private val ABOVE_FF_BRACE_ESCAPE = Regex("""\\x\{0*[1-9a-fA-F][0-9a-fA-F]{2,}\}""")
 
 actual fun defaultPatternEngine(): PatternEngine = Re2jPatternEngine()

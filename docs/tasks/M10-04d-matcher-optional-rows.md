@@ -15,6 +15,8 @@ Step 2 architect rulings (2026-11-27, no owner decision needed):
 
 Step 3 (senior developer): ruling 1 only; run `:core:jvmTest`, `:data-rabbit:test`, then `:data-rabbit:brokerTest --tests '*AccessMatch*'` once at the end.
 
+Step 3 DONE (senior developer, 2026-11-27): ruling 1 in `Re2jPatternEngine.compile`: a private check rejects a brace escape `\x{` + zeros + 3 or more hex digits + `}` (above FF, also in a class) before `Pattern.compile`; `\x{e9}`, `\x{c3}`, `\x{00e9}`, `\xE9` still compile; `\\x{100}` is rejected too (conservative); no new catch. `PatternEngineTest` (all seven patterns) and `AccessMatcherTest` NEW-119 green; `:core:jvmTest`, `:data-rabbit:test`, `:mcp-server:test` green; `RealBrokerAccessMatchTest` (4.4.1) and `RealBrokerAccessMatchOldestImageTest` (4.0.9) green, 0 disagreements. Step 4 (verify) and step 5 (review) next.
+
 ## Goal
 The known limits of `AccessMatcher` are measured on the live broker or stay recorded as limits, and `Re2jPatternEngine` never throws.
 
