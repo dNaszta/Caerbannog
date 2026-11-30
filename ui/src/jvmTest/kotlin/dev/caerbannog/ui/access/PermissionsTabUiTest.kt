@@ -376,6 +376,69 @@ class PermissionsTabUiTest {
         assertEquals(long, text("accessCell:$vhost:configure"))
     }
 
+    // ---------------------------------------------------------------- M10-04h: narrow window and big font, no word breaks per letter
+
+    /**
+     * Contract (M10-04h): the pattern table and the topic table sit in one horizontal scroll container tagged `accessPermissionsTablesScroll`; each column keeps a
+     * minimum width (a cell never wraps "no permission"); when the content is wider than the window the container scrolls and shows `accessPermissionsTablesScrollbar`.
+     */
+    private fun DesktopComposeUiTest.showScaled(state: PermissionsState, fontScale: Float) {
+        setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(androidx.compose.ui.platform.LocalDensity.current.density, fontScale),
+            ) { AccessScreen(who, null, 10_000L, WhoEvents(), control, noop, permissions = state, permissionsEvents = Events()) }
+        }
+        onNodeWithTag("accessTabPermissions").performClick()
+        waitForIdle()
+    }
+
+    private fun DesktopComposeUiTest.layout(tag: String): androidx.compose.ui.text.TextLayoutResult {
+        val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+        return results.single()
+    }
+
+    private fun DesktopComposeUiTest.assertNoWordBreaks() {
+        listOf("accessCell:/billing:configure", "accessTopicCell:/orders:ex.events:write").forEach { tag ->
+            val result = layout(tag)
+            assertEquals(1, result.lineCount, "$tag: \"${PermissionsTexts.NO_PERMISSION}\" must stay on one line, it broke into ${result.lineCount} lines")
+            assertTrue(!result.didOverflowWidth, "$tag: the text is wider than its cell")
+        }
+    }
+
+    @Test
+    fun `at 800 dp and font scale 1_5 the no permission cells stay on one line`() = runDesktopComposeUiTest(800, 900) {
+        showScaled(loaded, 1.5f)
+        assertNoWordBreaks()
+    }
+
+    @Test
+    fun `at the minimum window width and the usual scale the no permission cells stay on one line`() = runDesktopComposeUiTest(900, 600) {
+        showScaled(loaded, 1f)
+        assertNoWordBreaks()
+    }
+
+    @Test
+    fun `below the minimum width the tables scroll sideways with a visible scrollbar instead of breaking words`() = runDesktopComposeUiTest(480, 900) {
+        showScaled(loaded, 1.5f)
+        assertNoWordBreaks()
+        onNodeWithTag("accessPermissionsTablesScroll").assertExists()
+        val range = onNodeWithTag("accessPermissionsTablesScroll").fetchSemanticsNode().config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange)
+        assertTrue(range != null && range.maxValue() > 0f, "content wider than 480 dp must scroll sideways, range was $range")
+        onNodeWithTag("accessPermissionsTablesScrollbar").assertExists()
+        onNodeWithTag("accessCell:/orders:read").assertExists()
+        onNodeWithTag("accessTopicCell:/orders:ex.events:read").assertExists()
+    }
+
+    @Test
+    fun `in a wide window the tables do not scroll sideways and show no scrollbar`() = runDesktopComposeUiTest(1280, 800) {
+        showScaled(loaded, 1f)
+        onNodeWithTag("accessPermissionsTablesScroll").assertExists()
+        val range = onNodeWithTag("accessPermissionsTablesScroll").fetchSemanticsNode().config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange)
+        assertTrue(range == null || range.maxValue() == 0f, "nothing overflows at 1280 dp, range was $range")
+        absent("accessPermissionsTablesScrollbar")
+    }
+
     // ---------------------------------------------------------------- M10-03b item 2: each view model reads only while its own tab is selected (D3)
 
     @Test
