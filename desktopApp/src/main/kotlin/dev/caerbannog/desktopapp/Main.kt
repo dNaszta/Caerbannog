@@ -83,8 +83,10 @@ fun main() = application {
         }
     }
     // 1280 x 800 dp is the size the mockups are drawn for; a smaller default cuts the app bar title next to the drawer.
-    val windowState = rememberWindowState(size = DpSize(1280.dp, 800.dp))
+    val windowState = rememberWindowState(size = DpSize(WindowLimits.DEFAULT_WIDTH_DP.dp, WindowLimits.DEFAULT_HEIGHT_DP.dp))
     Window(onCloseRequest = { handleCloseRequest(composition, ::exitApplication) }, title = "Caerbannog", state = windowState) {
+        // AWT enforces the minimum while dragging; dp equals AWT points on the window's own density.
+        LaunchedEffect(window) { window.minimumSize = java.awt.Dimension(WindowLimits.MIN_WIDTH_DP, WindowLimits.MIN_HEIGHT_DP) }
         val screen by composition.navigation.screen.collectAsState()
         val openStream by composition.navigation.selectedStream.collectAsState()
         val plannerOpen by composition.navigation.plannerOpen.collectAsState()
