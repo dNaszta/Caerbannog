@@ -7,6 +7,10 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -371,4 +375,49 @@ class MatchPreviewUiTest {
                 onNodeWithTag(tag, useUnmergedTree = true).assertExists()
             }
         }
+
+    // ---------------------------------------------------------------- dimmed form keeps the chosen action visible (M10-04f, finding 2)
+
+    /** The fill of the chip with [tag]: a pixel 4 px inside its left edge at mid height (left of the label, past the rounded corner), as ARGB. */
+    private fun DesktopComposeUiTest.fill(tag: String): Int {
+        val map = onNodeWithTag(tag).captureToImage().toPixelMap()
+        return map[4, map.height / 2].toArgb()
+    }
+
+    private fun channelDistance(a: Int, b: Int): Int =
+        listOf(16, 8, 0).maxOf { kotlin.math.abs(((a shr it) and 0xFF) - ((b shr it) and 0xFF)) }
+
+    @Test
+    fun `probe, a live form draws the selected action with a different fill than an unselected one`() = runDesktopComposeUiTest(1280, 800) {
+        show(form.copy(action = MatchAction.Read))
+        onNodeWithTag("accessMatchAction:read").assertIsSelected()
+        val undimmedFill = fill("accessMatchAction:read")
+        val undimmedUnselected = fill("accessMatchAction:publish")
+        // Self-check of the probe: selected and unselected chips must differ when the form is live, or this test measures nothing.
+        assertTrue(channelDistance(undimmedFill, undimmedUnselected) >= 8, "probe broken: selected ${undimmedFill.toString(16)} vs unselected ${undimmedUnselected.toString(16)} look alike")
+    }
+
+    @Test
+    fun `locked frame, the selected action keeps its container colour while only the content is dimmed`() = dimmedKeepsFill(locked)
+
+    @Test
+    fun `token user frame, the selected action keeps its container colour while only the content is dimmed`() = dimmedKeepsFill(token)
+
+    private fun dimmedKeepsFill(permissions: PermissionsState) {
+        var undimmed = 0
+        runDesktopComposeUiTest(1280, 800) {
+            show(form.copy(action = MatchAction.Read))
+            undimmed = fill("accessMatchAction:read")
+        }
+        runDesktopComposeUiTest(1280, 800) {
+            show(form.copy(action = MatchAction.Read, vhosts = listOf("/orders"), checkEnabled = false), permissions = permissions)
+            onNodeWithTag("accessMatchDimmed", useUnmergedTree = true).assertExists()
+            onNodeWithTag("accessMatchAction:read").assertIsSelected()
+            val dimmed = fill("accessMatchAction:read")
+            assertTrue(
+                channelDistance(undimmed, dimmed) <= 8,
+                "dimmed selected chip fill ${dimmed.toUInt().toString(16)} must equal the live selected fill ${undimmed.toUInt().toString(16)} (within 8 per channel): the whole form is faded, so the chosen action is not identifiable",
+            )
+        }
+    }
 }

@@ -63,12 +63,13 @@ internal fun MatchPreviewForm(state: MatchPreviewState, events: MatchPreviewEven
         Text(MatchPreviewTexts.HEADING, style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("accessMatchHeading"))
         // A zero-size marker: the dimming is an alpha, which a semantics tree cannot show, so tests look for this instead.
         if (!state.checkEnabled) Box(Modifier.size(0.dp).testTag("accessMatchDimmed"))
+        // The chip row sits outside the faded column: fading the selected chip's container would hide which action is chosen.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionChoice(MatchAction.Publish, "publish", MatchPreviewTexts.ACTION_PUBLISH, state, events)
+            ActionChoice(MatchAction.Read, "read", MatchPreviewTexts.ACTION_READ, state, events)
+            ActionChoice(MatchAction.Configure, "configure", MatchPreviewTexts.ACTION_CONFIGURE, state, events)
+        }
         Column(Modifier.alpha(if (state.checkEnabled) 1f else DIMMED), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionChoice(MatchAction.Publish, "publish", MatchPreviewTexts.ACTION_PUBLISH, state, events)
-                ActionChoice(MatchAction.Read, "read", MatchPreviewTexts.ACTION_READ, state, events)
-                ActionChoice(MatchAction.Configure, "configure", MatchPreviewTexts.ACTION_CONFIGURE, state, events)
-            }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -108,11 +109,14 @@ private fun FieldLabel(label: String, tag: String?) {
 
 @Composable
 private fun ActionChoice(action: MatchAction, key: String, label: String, state: MatchPreviewState, events: MatchPreviewEvents) {
+    val selected = state.action == action
+    // Dimmed frames fade the unselected chips only; the selected one stays identifiable.
+    val fade = if (state.checkEnabled || selected) Modifier else Modifier.alpha(DIMMED)
     FilterChip(
-        selected = state.action == action,
+        selected = selected,
         onClick = { events.chooseAction(action) },
         label = { Text(label) },
-        modifier = Modifier.testTag("accessMatchAction:$key").semantics { text = AnnotatedString(label) },
+        modifier = fade.testTag("accessMatchAction:$key").semantics { text = AnnotatedString(label) },
     )
 }
 
