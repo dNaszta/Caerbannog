@@ -9,11 +9,12 @@ At a window of the minimum size, and at font scale 1.5 from 800 dp up, no word i
 By-eye check 2026-11-30, findings 5 and 8 of `M10-04f`: words break mid-word ("permissio n", "invoice s$") and 480 dp at scale 1.5 is unusable; `desktopApp/.../Main.kt:86` has no minimum size.
 
 ## Scope
-In: minimum column width for the table columns of the Permissions tab (user, vhost and topic tables) with horizontal scroll and a visible scrollbar where the content overflows (CLAUDE.md Compose pitfall); a minimum window size in `desktopApp` (recommended 900 x 600 dp; the owner confirms); the same check for the Who am I tables if they show the same break.
+In: minimum column width for the table columns of the Permissions tab (user, vhost and topic tables) with horizontal scroll and a visible scrollbar where the content overflows (CLAUDE.md Compose pitfall); a minimum window size in `desktopApp` (900 x 600 dp, owner decision 2026-11-30); the same check for the Who am I tables if they show the same break.
 Out: wording, matching, drawer width change (the 280 dp drawer stays), MCP.
 
 ## Acceptance
 - BDD: none new (layout). Existing `@m10-03`, `@m10-04` scenarios stay green; `testTag`s unchanged.
+- Test contract (step 2): the two tables sit in one horizontal scroll container, tag `accessPermissionsTablesScroll`, with a scrollbar tagged `accessPermissionsTablesScrollbar` only where the content overflows; existing tags unchanged. `desktopApp` exposes `WindowLimits.MIN_WIDTH_DP` / `MIN_HEIGHT_DP` (900 / 600), `Main.kt` applies them to the window (AWT `minimumSize`).
 - Compose UI test: at 800 dp and font scale 1.5 the cell text "no permission" is laid out on one line (cell width at least its text width).
 - By eye (opt-in screenshot tests of `M10-04f`, re-run): frames at 800 dp / scale 1.5 and at the minimum size.
 
@@ -27,10 +28,11 @@ Out: wording, matching, drawer width change (the 280 dp drawer stays), MCP.
 None (UI-only).
 
 ## Open points
-Minimum window size number: product decision (owner), recommendation 900 x 600 dp.
+Minimum window size number: decided by the owner on 2026-11-30 ("yes to all"): 900 x 600 dp. Closed.
 
 ## Definition of done
 Test first and green, screenshots re-looked, no unrelated change.
 
 ## Status
 - Briefed 2026-11-30 (architect).
+- Step 2 done 2026-11-30 (test developer, branch `M10-04h-tables-narrow-and-min-window`): 4 new tests in `PermissionsTabUiTest` (no permission on one line at 800 dp / scale 1.5; same at 900 dp / scale 1; scroll container and scrollbar below the minimum; none in a wide window) and `WindowLimitsTest` (2 tests), with the `WindowLimits` stub (0 x 0). Red: 3 UI tests (missing scroll tag; "no permission" breaks into 3 to 6 lines) and 1 desktopApp test; the other 2 are guards that pass today. Not covered: the Who am I vhost table (`accessVhostsTable`, same weight columns); the senior developer checks it by eye at scale 1.5 and the test developer adds a test if it breaks.
