@@ -5,9 +5,8 @@ package dev.caerbannog.desktopapp
  * [MIN_HEIGHT_DP] to the window. The default size is the one the mockups are drawn for.
  */
 object WindowLimits {
-    // Contract stub (test developer): the real numbers, 900 and 600, come with the build step.
-    const val MIN_WIDTH_DP = 0
-    const val MIN_HEIGHT_DP = 0
+    const val MIN_WIDTH_DP = 900
+    const val MIN_HEIGHT_DP = 600
     const val DEFAULT_WIDTH_DP = 1280
     const val DEFAULT_HEIGHT_DP = 800
 }
