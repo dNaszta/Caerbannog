@@ -12,7 +12,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import dev.caerbannog.core.access.AccessScreen as Screen
+import dev.caerbannog.core.access.AccessAnswer
 import dev.caerbannog.core.access.AccessState
+import dev.caerbannog.core.access.DisplayPattern
+import dev.caerbannog.core.access.Hit
+import dev.caerbannog.core.access.PatternKind
 import dev.caerbannog.core.access.AccessTexts
 import dev.caerbannog.core.access.MatchPreviewState
 import dev.caerbannog.core.access.MatchPreviewTexts
@@ -116,7 +120,18 @@ class MatchPreviewScreenshotTest {
     @Test fun `perm-admin`() = shot("perm-admin")
     @Test fun `verdict match`() = shot("verdict-match", form.copy(verdict = v(VerdictIcon.Match, "Would match.", "The write pattern ^(ex|queue)\\..* matches ex.orders on /orders.")))
     @Test fun `verdict no match`() = shot("verdict-nomatch", form.copy(vhost = "/billing", verdict = v(VerdictIcon.NoMatch, "Would not match.", "The write pattern ^invoices$ does not match ex.orders on /billing.")))
-    @Test fun `verdict empty pattern`() = shot("verdict-empty", form.copy(name = "ex.x", verdict = v(VerdictIcon.NoMatch, "Would not match.", "The write pattern no permission does not match ex.x on /billing.")))
+    /** A verdict built the way the view model builds it (the real title, icon and sentence functions), so a frame cannot drift from the product wording. */
+    private fun verdictOf(answer: AccessAnswer, vhost: String, name: String, key: String?) = MatchVerdictView(
+        MatchPreviewTexts.icon(answer), MatchPreviewTexts.title(answer), MatchPreviewTexts.sentence(answer, "svc-orders", vhost, name, key), MatchPreviewTexts.SOURCE_BROKER, MatchPreviewTexts.NOTE,
+    )
+
+    @Test fun `verdict empty pattern`() = shot(
+        "verdict-empty",
+        form.copy(
+            vhost = "/billing", name = "ex.x",
+            verdict = verdictOf(AccessAnswer.NoMatch(Hit(PatternKind.Write, DisplayPattern(PermissionsTexts.NO_PERMISSION, noPermission = true), null, "ex.x")), "/billing", "ex.x", "orders.created"),
+        ),
+    )
     @Test fun `verdict topic`() = shot("verdict-topic", form.copy(name = "amq.topic", verdict = v(VerdictIcon.Match, "Would match (topic permission).", "The topic write pattern ^orders\\..* of amq.topic matches the routing key orders.created.")))
     @Test fun `verdict unreadable`() = shot("verdict-unreadable", form.copy(verdict = v(VerdictIcon.Unreadable, "Pattern could not be read.", "The write pattern ([unclosed is not a pattern this app can apply. No answer is guessed.")))
     @Test fun `verdict no row`() = shot("verdict-norow", form.copy(vhost = "/other", verdict = v(VerdictIcon.NoMatch, "Would not match.", "svc-orders has no permission on /other.")))
