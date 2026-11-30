@@ -5,6 +5,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.HorizontalScrollbar
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -223,12 +229,39 @@ private fun Tables(state: PermissionsState, events: PermissionsEvents) {
         state.readLabel?.let { Pill(it, AppIcon.Dns, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, "accessPermissionsReadLabel") }
     }
     SelectionContainer {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        TablesScroll {
             PatternTable(state.rows)
             if (state.topicRows.isNotEmpty()) TopicTable(state.topicRows)
         }
     }
     Text(PermissionsTexts.PATTERN_NOTE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+// Every column has the same minimum, so equal weights keep each one at or above it. It is in sp: a bigger font makes the text, and so the column, wider.
+private const val COLUMN_MIN_SP = 112
+private const val COLUMNS = 4
+private val COLUMN_GAP = 12.dp
+
+/**
+ * Both tables in one horizontal scroll. Content is at least [COLUMNS] minimum-width columns wide and at least as wide as the window, so a cell never wraps
+ * "no permission" per letter; where that is wider than the window it scrolls and shows a scrollbar (CLAUDE.md: scroll where the content truly overflows).
+ */
+@Composable
+private fun TablesScroll(content: @Composable () -> Unit) {
+    val scroll = rememberScrollState()
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val needed = with(density) { COLUMN_MIN_SP.sp.toDp() } * COLUMNS + COLUMN_GAP * (COLUMNS - 1)
+        val width = if (maxWidth > needed) maxWidth else needed
+        Column {
+            Box(Modifier.fillMaxWidth().horizontalScroll(scroll).testTag("accessPermissionsTablesScroll")) {
+                Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(16.dp)) { content() }
+            }
+            if (scroll.maxValue > 0) {
+                HorizontalScrollbar(rememberScrollbarAdapter(scroll), Modifier.fillMaxWidth().testTag("accessPermissionsTablesScrollbar"))
+            }
+        }
+    }
 }
 
 @Composable
