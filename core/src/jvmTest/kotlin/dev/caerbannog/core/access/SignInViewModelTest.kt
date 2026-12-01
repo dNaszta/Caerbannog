@@ -8,6 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -258,6 +259,50 @@ class SignInViewModelTest {
         assertEquals(SignInTexts.ERROR, s.state.message)
         assertEquals("Broker text: HTTP 500", s.state.detail)
         assertEquals(AccessTexts.RETRY, s.state.action)
+    }
+
+    // M10-05 step 4 (test developer): the two choices the senior developer asked to confirm, pinned so they cannot drift.
+    @Test
+    fun `only whoami locks the tab, a later no-management-tag on the virtual hosts is an unreadable list and the user stays`() = runTest {
+        val s = SignInHarness(this)
+        s.access.vhostsFailure = AccessResult.NoManagementTag
+        s.open()
+        assertIs<SignInScreen.Loaded>(s.state.screen)
+        assertEquals(VhostsStatus.Unreadable, s.state.vhostsStatus)
+        assertEquals("ops-admin", s.state.user)
+        assertNull(s.state.refusalBanner, "not a sign-in refusal")
+        val notFound = SignInHarness(this)
+        notFound.access.vhostsFailure = AccessResult.NotFound
+        notFound.open()
+        assertEquals(VhostsStatus.Unreadable, notFound.state.vhostsStatus)
+        assertEquals("ops-admin", notFound.state.user)
+    }
+
+    @Test
+    fun `a 401 on the virtual hosts is a refusal, not an unreadable list`() = runTest {
+        val s = SignInHarness(this)
+        s.access.vhostsFailure = AccessResult.NotAuthorised
+        s.open()
+        assertEquals(SignInScreen.Failed(AccessTexts.SIGN_IN_REFUSED), s.state.screen)
+    }
+
+    @Test
+    fun `a whoami that answers 404 is an unreadable read (HTTP 404) with Retry, never a lock and never a refusal`() = runTest {
+        val first = SignInHarness(this)
+        first.access.whoamiFailure = AccessResult.NotFound
+        first.open()
+        assertEquals(SignInScreen.Failed("HTTP 404"), first.state.screen)
+        assertEquals(SignInTexts.ERROR, first.state.message)
+        assertEquals(AccessTexts.RETRY, first.state.action)
+        assertNull(first.state.refusalBanner)
+        val later = SignInHarness(this, refresh = RefreshInterval.Every5)
+        later.open()
+        later.access.whoamiFailure = AccessResult.NotFound
+        later.pass(5)
+        assertIs<SignInScreen.Loaded>(later.state.screen)
+        assertEquals("ops-admin", later.state.user, "the last data stays")
+        assertNull(later.state.refusalBanner, "a 404 is not a sign-in refusal")
+        assertNotNull(later.state.readErrorBanner)
     }
 
     // ---------------------------------------------------------------- D2 stale, D3 refresh, 3.x, banners
