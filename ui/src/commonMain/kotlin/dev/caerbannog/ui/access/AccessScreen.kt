@@ -46,6 +46,7 @@ import dev.caerbannog.core.access.MatchPreviewState
 import dev.caerbannog.core.access.PermissionsState
 import dev.caerbannog.core.access.PermissionsTexts
 import dev.caerbannog.core.access.SecretGuard
+import dev.caerbannog.core.access.SignInState
 import dev.caerbannog.core.access.VhostRowView
 import dev.caerbannog.core.access.VhostsStatus
 import dev.caerbannog.core.connections.ConnectionControlEvents
@@ -85,6 +86,9 @@ fun AccessScreen(
     permissionsEvents: PermissionsEvents = NoPermissionsEvents,
     matchPreview: MatchPreviewState = MatchPreviewState(),
     matchPreviewEvents: MatchPreviewEvents = NoMatchPreviewEvents,
+    // M10-05 part 2: STUB parameters (accepted, not used yet); the senior developer wires the tab.
+    signIn: SignInState = SignInState(),
+    signInEvents: SignInEvents = NoSignInEvents,
 ) {
     val currentEvents by rememberUpdatedState(events)
     val currentPermissionsEvents by rememberUpdatedState(permissionsEvents)
@@ -229,7 +233,7 @@ internal fun AccessBanners(connection: String?, refusal: String?, readError: Str
     notEncrypted?.let { NotEncryptedBanner(it) }
 }
 
-internal enum class AccessTab { WhoAmI, Permissions }
+internal enum class AccessTab { WhoAmI, Permissions, SignIn }
 
 @Composable
 internal fun TabRow(tab: AccessTab, onTab: (AccessTab) -> Unit) {

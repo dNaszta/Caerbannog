@@ -34,6 +34,7 @@ import dev.caerbannog.core.access.AccessContext
 import dev.caerbannog.core.access.AccessViewModel
 import dev.caerbannog.core.access.MatchPreviewViewModel
 import dev.caerbannog.core.access.PermissionsViewModel
+import dev.caerbannog.core.access.SignInViewModel
 import dev.caerbannog.core.topology.TopologyContext
 import dev.caerbannog.core.topology.TopologyViewModel
 import dev.caerbannog.datarabbit.FilePlanDraftStore
@@ -128,7 +129,12 @@ class AppComposition(
     internal val accessTarget: RefreshTarget,
     /** The match preview form's state holder (M10-04), under the Permissions tab's tables; it asks the pure matcher and sends nothing. */
     val matchPreview: MatchPreviewViewModel,
+    /** M10-05 part 2 STUB: the Sign-in tab's state holder; built without the held secret, not closed and not refreshed by the control yet (the senior developer wires it). */
+    val signIn: SignInViewModel,
 ) {
+    /** M10-05 part 2 STUB: the Sign-in tab's events, mapped onto [signIn] (the adapter is a stub). */
+    val signInEvents: SignInEventsAdapter = SignInEventsAdapter(signIn)
+
     /** The match preview form's events, mapped onto [matchPreview]. */
     val matchPreviewEvents: MatchPreviewEventsAdapter = MatchPreviewEventsAdapter(matchPreview)
 
@@ -231,6 +237,14 @@ fun createAppComposition(
     )
     // The password for the redaction guard comes from the holder of the connection that is held now, per call; null when none is held.
     val matchPreview = MatchPreviewViewModel(permissions.matchInput, streamListScope, heldSecret = active::heldSecret)
+    val signIn = SignInViewModel(
+        active = active,
+        settings = appSettings,
+        scope = streamListScope,
+        clock = clock,
+        reconnect = viewModel::connect,
+        context = viewModel.state.map(::accessContext).stateIn(streamListScope, SharingStarted.Eagerly, accessContext(viewModel.state.value)),
+    )
     val accessTarget = AccessRefreshTarget(
         access, permissions,
         combine(access.updatedAtMillis, permissions.updatedAtMillis) { a, p -> listOfNotNull(a, p).maxOrNull() }.stateIn(streamListScope, SharingStarted.Eagerly, null),
@@ -262,7 +276,7 @@ fun createAppComposition(
         }
     }
     return AppComposition(viewModel, active, streamList, streamClients, control, navigation, StreamListEventsAdapter(streamList), StreamClientsEventsAdapter(streamClients, navigation), topology, migrationHistory, migrationFolderPorts(appSettings, migrationFolderChooser, migrationHistory),
-        FilePlanDraftStore(planDraftFile, NowProvider { System.currentTimeMillis() }), appSettings, streamListScope, migrateFromThree, navigationFeatures, HeldLiveSourceProvider(active, session, streamListScope), access, permissions, accessTarget, matchPreview)
+        FilePlanDraftStore(planDraftFile, NowProvider { System.currentTimeMillis() }), appSettings, streamListScope, migrateFromThree, navigationFeatures, HeldLiveSourceProvider(active, session, streamListScope), access, permissions, accessTarget, matchPreview, signIn)
 }
 
 // The remembered folder lives in settings.json; a settings object of another kind (a test's) only remembers it until the app closes.

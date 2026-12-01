@@ -305,4 +305,112 @@ class AccessScreenUiTest {
         show(loaded)
         absent("accessCreate", "accessDelete", "accessEdit", "accessSave")
     }
+
+    // ---------------------------------------------------------------- M10-05 part 2: the Sign-in tab in the tab row (D3, refresh)
+
+    private class SignInRec : SignInEvents {
+        val shown = mutableListOf<Boolean>()
+        var refreshes = 0
+        var retries = 0
+        override fun setShown(shown: Boolean) { this.shown += shown }
+        override fun refreshNow() { refreshes++ }
+        override fun retry() { retries++ }
+    }
+
+    private class PermRec : PermissionsEvents {
+        val shown = mutableListOf<Boolean>()
+        var refreshes = 0
+        override fun setShown(shown: Boolean) { this.shown += shown }
+        override fun refreshNow() { refreshes++ }
+        override fun retry() = Unit
+        override fun chooseUser(key: String) = Unit
+        override fun setUserFilter(text: String) = Unit
+        override fun setVhostFilter(text: String) = Unit
+    }
+
+    @Test
+    fun `the Sign-in tab is the third tab, labelled Sign-in, and the fourth tab is not drawn`() = runDesktopComposeUiTest(1280, 800) {
+        setContent { AccessScreen(loaded, null, 10_000L, Events(), control, noop, signIn = SignInFixtures.tokenUser, signInEvents = SignInRec()) }
+        assertEquals("Sign-in", text("accessTabSignIn"))
+        val x = listOf("accessTabWhoAmI", "accessTabPermissions", "accessTabSignIn").map { onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.left }
+        assertTrue(x[0] < x[1] && x[1] < x[2], "tab order is Who am I, Permissions, Sign-in: $x")
+        absent("accessTabClients")
+    }
+
+    @Test
+    fun `selecting the Sign-in tab reports it shown and Who am I not shown, and selecting Who am I again reverses it (D3)`() = runDesktopComposeUiTest(1280, 800) {
+        val who = Events()
+        val sign = SignInRec()
+        setContent { AccessScreen(loaded, null, 10_000L, who, control, noop, signIn = SignInFixtures.tokenUser, signInEvents = sign) }
+        waitForIdle()
+        assertEquals(listOf(true), who.shown)
+        assertEquals(emptyList(), sign.shown, "the tab is not shown until it is selected")
+        onNodeWithTag("accessTabSignIn").performClick()
+        waitForIdle()
+        assertEquals(false, who.shown.last(), "Who am I must stop reading while Sign-in is selected: ${who.shown}")
+        assertEquals(listOf(true), sign.shown)
+        onNodeWithTag("accessTabWhoAmI").performClick()
+        waitForIdle()
+        assertEquals(true, who.shown.last())
+        assertEquals(listOf(true, false), sign.shown)
+    }
+
+    @Test
+    fun `moving from Permissions to Sign-in stops Permissions and starts Sign-in only`() = runDesktopComposeUiTest(1280, 800) {
+        val perm = PermRec()
+        val sign = SignInRec()
+        setContent { AccessScreen(loaded, null, 10_000L, Events(), control, noop, permissionsEvents = perm, signIn = SignInFixtures.tokenUser, signInEvents = sign) }
+        onNodeWithTag("accessTabPermissions").performClick()
+        waitForIdle()
+        onNodeWithTag("accessTabSignIn").performClick()
+        waitForIdle()
+        assertEquals(listOf(true, false), perm.shown)
+        assertEquals(listOf(true), sign.shown)
+    }
+
+    @Test
+    fun `leaving the screen while Sign-in is selected reports it not shown, and the other tabs are never reported shown`() = runDesktopComposeUiTest(1280, 800) {
+        val sign = SignInRec()
+        val perm = PermRec()
+        val who = Events()
+        val on = androidx.compose.runtime.mutableStateOf(true)
+        setContent { if (on.value) AccessScreen(loaded, null, 10_000L, who, control, noop, permissionsEvents = perm, signIn = SignInFixtures.tokenUser, signInEvents = sign) }
+        onNodeWithTag("accessTabSignIn").performClick()
+        waitForIdle()
+        on.value = false
+        waitForIdle()
+        assertEquals(listOf(true, false), sign.shown)
+        assertEquals(false, who.shown.last(), "${who.shown}")
+        assertTrue(true !in perm.shown, "${perm.shown}")
+    }
+
+    @Test
+    fun `the refresh icon on the Sign-in tab calls Sign-in refreshNow and not the other tabs`() = runDesktopComposeUiTest(1280, 800) {
+        val sign = SignInRec()
+        val perm = PermRec()
+        val who = Events()
+        setContent { AccessScreen(loaded, null, 10_000L, who, control, noop, permissionsEvents = perm, signIn = SignInFixtures.tokenUser, signInEvents = sign) }
+        onNodeWithTag("accessTabSignIn").performClick()
+        waitForIdle()
+        onNodeWithTag("refreshIcon").assertIsEnabled()
+        onNodeWithTag("refreshIcon").performClick()
+        assertEquals(1, sign.refreshes)
+        assertEquals(0, who.refreshes)
+        assertEquals(0, perm.refreshes)
+    }
+
+    @Test
+    fun `the refresh icon on the Sign-in tab is disabled while its state is not loaded or a banner offers its own Retry`() = runDesktopComposeUiTest(1280, 800) {
+        val state = androidx.compose.runtime.mutableStateOf(SignInFixtures.loading)
+        setContent { AccessScreen(loaded, null, 10_000L, Events(), control, noop, signIn = state.value, signInEvents = SignInRec()) }
+        onNodeWithTag("accessTabSignIn").performClick()
+        waitForIdle()
+        onNodeWithTag("refreshIcon").assertIsNotEnabled()
+        state.value = SignInFixtures.stale
+        waitForIdle()
+        onNodeWithTag("refreshIcon").assertIsNotEnabled()
+        state.value = SignInFixtures.tokenUser
+        waitForIdle()
+        onNodeWithTag("refreshIcon").assertIsEnabled()
+    }
 }
