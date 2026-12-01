@@ -46,8 +46,22 @@ internal class ManagementAccessGateway(
         }
     }
 
-    /** M10-05 COMPILE-ONLY STUB (test developer): `GET /api/nodes`, strict parse; see [AccessGateway.plugins]. Not built: answers Unreachable and sends nothing. */
-    override suspend fun plugins(): AccessResult<OAuthPlugin> = AccessResult.Unreachable
+    /**
+     * `GET /api/nodes`, strict parse (spike M10-00, S-C: the first answer after a start had 6 keys, later ones 98). A node counts only when its object has the key
+     * `enabled_plugins` (a list); the plugin counts when its exact name is in that list, or is the `name` of an `applications` entry of such a node. Only `name` of an
+     * entry and those two keys are read; nothing else of the body is kept or reported.
+     */
+    override suspend fun plugins(): AccessResult<OAuthPlugin> {
+        val answer = read(requests.nodes(), { root, _ -> parseNodes(root) }).andThen { verdict ->
+            when (verdict) {
+                NodesVerdict.Differ -> AccessResult.Unexpected(NODES_DIFFER)
+                NodesVerdict.AllListIt -> AccessResult.Loaded(OAuthPlugin.Loaded)
+                NodesVerdict.NoneListsIt -> AccessResult.Loaded(OAuthPlugin.NotLoaded)
+            }
+        }
+        // Any 401 is "this user may not read the node list", whatever the broker's reason says.
+        return if (answer == AccessResult.NoManagementTag) AccessResult.NotAuthorised else answer
+    }
 
     /** Continues with the value of a loaded result and passes every other answer on unchanged: a `when` over the sealed type, so no branch can throw. */
     private suspend fun <T, R> AccessResult<T>.andThen(next: suspend (T) -> AccessResult<R>): AccessResult<R> = when (this) {
@@ -58,6 +72,36 @@ internal class ManagementAccessGateway(
         is AccessResult.Unexpected -> AccessResult.Unexpected(reason)
         AccessResult.NotFound -> AccessResult.NotFound
         AccessResult.NotOffered -> AccessResult.NotOffered
+    }
+
+    private sealed interface NodesVerdict {
+        data object AllListIt : NodesVerdict
+
+        data object NoneListsIt : NodesVerdict
+
+        data object Differ : NodesVerdict
+    }
+
+    // Null (junk, no node, a node without the key) is "not understood": a partial answer is never NotLoaded.
+    private fun parseNodes(root: JsonElement): NodesVerdict? {
+        val nodes = (root as? JsonArray)?.takeIf { it.isNotEmpty() } ?: return null
+        val listed = nodes.map { node ->
+            val obj = node as? JsonObject ?: return null
+            val enabled = obj[ENABLED_PLUGINS] as? JsonArray ?: return null
+            val applications = (obj[APPLICATIONS] as? JsonArray).orEmpty()
+            (enabled + applications).any { entry -> pluginName(entry) == OAUTH_PLUGIN }
+        }
+        return when {
+            listed.all { it } -> NodesVerdict.AllListIt
+            listed.none { it } -> NodesVerdict.NoneListsIt
+            else -> NodesVerdict.Differ
+        }
+    }
+
+    // A plain string, or the `name` of an object ({name, description, version}); exact equality is done by the caller.
+    private fun pluginName(entry: JsonElement): String? = when (entry) {
+        is JsonObject -> text(entry["name"])
+        else -> text(entry)
     }
 
     private suspend fun <T> read(url: String, parse: (JsonElement, String?) -> T?, notFoundIsResult: Boolean = false): AccessResult<T> {
@@ -138,6 +182,10 @@ internal class ManagementAccessGateway(
 
     private companion object {
         const val MAX_JSON_DEPTH = 64
+        const val NODES_DIFFER = "nodes differ"
+        const val ENABLED_PLUGINS = "enabled_plugins"
+        const val APPLICATIONS = "applications"
+        const val OAUTH_PLUGIN = "rabbitmq_auth_backend_oauth2"
         const val NOT_UNDERSTOOD = "The answer was not understood."
     }
 }

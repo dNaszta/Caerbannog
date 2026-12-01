@@ -98,6 +98,9 @@ internal class ManagementRequests(baseUrl: String, private val transport: Broker
     /** M2-08a (spike S-E): the vhosts the broker lists for this user. Never `/api/vhosts/{name}`, which only an administrator may read. */
     fun vhosts(): String = "$base/api/vhosts"
 
+    /** M10-05: the node list, read for two fields only (`enabled_plugins`, `applications`); administrator or monitoring tag. Never on the executor or shovel allow-lists. */
+    fun nodes(): String = "$base/api/nodes"
+
     /** M10-03: the user names (administrator only). Never `/api/permissions`, which returns every user's rows. */
     fun users(): String = "$base/api/users"
 
