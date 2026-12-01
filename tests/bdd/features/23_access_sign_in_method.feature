@@ -52,11 +52,20 @@ Feature: Access view, part 3: how the broker signs users in (OAuth 2 and Keycloa
 
   @negative @fake-broker @m10-05
   Scenario: The plugin list cannot be read for this user
-    Given the connection user may not read the node list
+    Given whoami reports the connection user as not an internal user
+    And the connection user may not read the node list
     When I open the Sign-in tab of the Access view
     Then I see that it could not be told whether the OAuth 2 plugin is loaded
     And I see no guess
     And a token user is still told that the connection signs in with a token
+
+  @negative @fake-broker @m10-05
+  Scenario: A node list that is still starting is not read as a missing plugin
+    Given whoami reports the connection user as an internal user
+    And the node list answers without the list of enabled plugins
+    When I open the Sign-in tab of the Access view
+    Then I see that it could not be told whether the OAuth 2 plugin is loaded
+    And I do not see that the OAuth 2 plugin is not in the list of plugins
 
   @fake-broker @m10-05
   Scenario: For a token user, what RabbitMQ gives is shown and labelled
@@ -78,27 +87,29 @@ Feature: Access view, part 3: how the broker signs users in (OAuth 2 and Keycloa
   @security @fake-broker @m10-05
   Scenario: The token never appears
     Given the held password is a JWT
-    And the broker reports that the OAuth 2 backend is in use
+    And whoami reports the connection user as not an internal user
     When I open the Sign-in tab of the Access view
     Then the token, and any part of it, is shown nowhere on the screen
     And it is absent from copied text, logs and error messages
 
   @security @fake-broker @m10-05
   Scenario: The app makes no request to the identity provider
-    Given the broker reports that the OAuth 2 backend is in use
+    Given whoami reports the connection user as not an internal user
     When I open the Sign-in tab of the Access view
     Then the only requests made went to the profile's own broker
 
   # Measured (S-L): a fresh connect with an expired, badly signed or unknown token gets the same
   # 401 Not_Authorized as a wrong password, so "expired" is never certain here. The words are approved by the owner.
-  @negative @fake-broker @m10-05
+  # Owned by M10-10 (the chip, the popup and the connection state decide this); the Sign-in tab only shows the banner that state gives it.
+  @negative @fake-broker @m10-10
   Scenario: A token the broker refuses is reported without echoing it
     Given the held password is a JWT that the broker refuses at connect
     When I open the Access view
     Then I see "Sign-in refused." and "The token may have expired or be wrong."
     And the message does not contain the token
 
-  @negative @fake-broker @m10-05
+  # Owned by M10-10, same reason.
+  @negative @fake-broker @m10-10
   Scenario: A live connection closed because its token expired says so
     Given the Access view showed data for a token user
     When the broker closes the connection with "credential expired"
@@ -115,8 +126,10 @@ Feature: Access view, part 3: how the broker signs users in (OAuth 2 and Keycloa
     And the token itself is not shown
 
   @gate-M10 @broker @oauth @m10-09
-  Scenario: A real broker with the OAuth 2 backend is recognised and no token leaks
+  Scenario: A real broker with the OAuth 2 backend recognises the token user and no token leaks
     Given a real RabbitMQ 4.x broker with the OAuth 2 backend and a connection signed in with a token
     When the sign-in method is read
-    Then the broker is reported as using the OAuth 2 backend
+    Then the user is reported as not an internal user
+    And the OAuth 2 plugin is reported as loaded for an administrator token
+    And the broker is not reported as using the OAuth 2 backend
     And no value read by the app contains the token

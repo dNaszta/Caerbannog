@@ -827,6 +827,7 @@ The open items of the planning (S-A to S-P) were measured on RabbitMQ 4.4.1; non
 - **Queue publishers** (S-G): never available as such; "user U publishes to exchange X" only when the broker is set to `rates_mode detailed`; stream publishers always carry the user.
 - **Redaction** (S-N): `user_provided_name` is treated like `connection_name`.
 - **Expiry** (S-L): see "Connection chip" in `M10-10`; an expired token on a live connection is certain, on a fresh connect it is not.
+- **Sign-in tab (M10-05, architect, 2026-12-01):** two independent facts, no backend claim. The statement comes from `whoami.is_internal_user` only. The plugin line comes from `GET /api/nodes`, asked only for a user with the administrator or monitoring tag: `Loaded` only when every node lists `rabbitmq_auth_backend_oauth2` in `enabled_plugins`; a node answer without the `enabled_plugins` key (the early answer after a start, S-C) or a 401 on `/api/nodes` is "could not be told", never "not loaded", and a 401 there is not a sign-in refusal. The refused-token and expired-token texts belong to `M10-10`; the Sign-in tab only shows the banner that connection state gives it. The scopes of the user's own token are never read (AQ3). Brief: `docs/tasks/M10-05-sign-in-method-oauth2.md` (two parts, one branch).
 
 ### Measured facts of M10-00 (S-A to S-P except S-K; RabbitMQ 4.4.1, Erlang 29.1.2, one node, 2026-11-25)
 
