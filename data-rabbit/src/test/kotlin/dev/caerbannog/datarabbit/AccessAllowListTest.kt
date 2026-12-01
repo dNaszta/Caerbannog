@@ -31,4 +31,15 @@ class AccessAllowListTest {
         assertFalse(ShovelPathAllowList.isAllowed("GET", "/api/definitions"))
         assertFalse(ShovelPathAllowList.isAllowed("PUT", "/api/users/svc"))
     }
+
+    // M10-05: the node list is read by the ACCESS gateway through `ManagementRequests` (a GET, pinned by ManagementAccessGatewayNodesTest). It must not be added to the
+    // migration executor's allow-list (a migration never reads nodes, and the allow-list is the safety net for what a migration may send) nor to the shovel one.
+    @Test
+    fun `the node list is not on the executor or the shovel allow-list, whatever the method`() {
+        for (method in listOf("GET", "PUT", "POST", "DELETE")) {
+            assertFalse(ExecutorPathAllowList.isAllowed(method, "/api/nodes"), "$method /api/nodes must stay refused for the executor")
+            assertFalse(ExecutorPathAllowList.isAllowed(method, "/api/nodes/rabbit%40a"), "$method /api/nodes/{name} must stay refused for the executor")
+            assertFalse(ShovelPathAllowList.isAllowed(method, "/api/nodes"), "$method /api/nodes must stay refused for the shovel gateway")
+        }
+    }
 }

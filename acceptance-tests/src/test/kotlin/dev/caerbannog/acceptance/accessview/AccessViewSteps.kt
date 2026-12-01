@@ -17,13 +17,19 @@ import dev.caerbannog.core.access.MatchAction
 import dev.caerbannog.core.access.MatchPreviewTexts
 import dev.caerbannog.core.access.MatchPreviewViewModel
 import dev.caerbannog.core.access.MatchVerdictView
+import dev.caerbannog.core.access.OAuthPlugin
 import dev.caerbannog.core.access.PatternKind
 import dev.caerbannog.core.access.PatternReading
 import dev.caerbannog.core.access.PermissionsScreen
 import dev.caerbannog.core.access.PermissionsState
 import dev.caerbannog.core.access.PermissionsTexts
 import dev.caerbannog.core.access.PermissionsViewModel
+import dev.caerbannog.core.access.PluginLine
 import dev.caerbannog.core.access.SecretGuard
+import dev.caerbannog.core.access.SignInScreen
+import dev.caerbannog.core.access.SignInState
+import dev.caerbannog.core.access.SignInTexts
+import dev.caerbannog.core.access.SignInViewModel
 import dev.caerbannog.core.access.VhostsStatus
 import dev.caerbannog.core.access.fakes.FakeAccessGateway
 import dev.caerbannog.core.connections.ActiveConnection
@@ -87,6 +93,7 @@ class AccessViewSteps {
     private lateinit var test: TestScope
     private lateinit var vm: AccessViewModel
     private lateinit var permissions: PermissionsViewModel
+    private lateinit var signIn: SignInViewModel
     private lateinit var profiles: Map<String, ConnectionProfile>
     private val context = MutableStateFlow<AccessContext?>(null)
     private var held: String? = null
@@ -108,6 +115,10 @@ class AccessViewSteps {
     private var matcherAnswer: AccessAnswer? = null
     private var requestsAtCheck = -1
     private var hiddenText: String? = null
+
+    // M10-05: the JWT the scenario made the held password, and the scopes inside it (for the "never shown" checks).
+    private var signInJwt: String? = null
+    private var signInScopes: String? = null
 
     private val state: AccessState get() = vm.state.value
     private val pstate: PermissionsState get() = permissions.state.value
@@ -137,6 +148,8 @@ class AccessViewSteps {
         matcherAnswer = null
         requestsAtCheck = -1
         hiddenText = null
+        signInJwt = null
+        signInScopes = null
         permissions = PermissionsViewModel(
             active = active,
             settings = settings,
@@ -147,6 +160,18 @@ class AccessViewSteps {
                 publishContext(name)
             },
             context = context,
+        )
+        signIn = SignInViewModel(
+            active = active,
+            settings = settings,
+            scope = test.backgroundScope,
+            clock = RefreshClock { test.testScheduler.currentTime },
+            reconnect = { name ->
+                active.connect(profiles.getValue(name))
+                publishContext(name)
+            },
+            context = context,
+            heldSecret = { held?.let { accessOf(it).heldSecret } },
         )
         vm = AccessViewModel(
             active = active,
@@ -166,6 +191,7 @@ class AccessViewSteps {
     fun closeEverything() {
         vm.close()
         permissions.close()
+        signIn.close()
         active.close()
     }
 
@@ -297,7 +323,7 @@ class AccessViewSteps {
 
     private fun assertOnlyReads() {
         val gatewayMethods = AccessGateway::class.java.methods.map { it.name }.toSet()
-        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf"), gatewayMethods, "the access gateway has reads only; a new method needs a decision")
+        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins"), gatewayMethods, "the access gateway has reads only; a new method needs a decision")
         val allowed = setOf("getState", "getUpdatedAtMillis", "setShown", "refreshNow", "retry", "noticeShown", "close")
         val own = AccessViewModel::class.java.methods.filter { !Modifier.isStatic(it.modifiers) && it.declaringClass == AccessViewModel::class.java }.map { it.name }
         assertTrue(own.all { it in allowed }, "unexpected public methods on the Access view model: ${own.filter { it !in allowed }}")
@@ -878,7 +904,7 @@ class AccessViewSteps {
     @Then("every request sent to the broker was a GET")
     fun everyRequestWasAGet() {
         val gatewayMethods = AccessGateway::class.java.methods.map { it.name }.toSet()
-        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf"), gatewayMethods, "the gateway has reads only")
+        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins"), gatewayMethods, "the gateway has reads only")
         val allowed = Regex("whoami|vhosts|users|permissions:.+")
         val sent = current.requests.toList()
         assertTrue(sent.any { it.startsWith("permissions:") }, "the scenario must have read permissions: $sent")
@@ -1085,7 +1111,7 @@ class AccessViewSteps {
     @Then("no message was published and no queue was read")
     fun noMessageWasPublishedAndNoQueueWasRead() {
         val gatewayMethods = AccessGateway::class.java.methods.map { it.name }.toSet()
-        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf"), gatewayMethods, "the gateway has reads of the Access view only")
+        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins"), gatewayMethods, "the gateway has reads of the Access view only")
         assertEquals(requestsAtCheck, current.requests.size, "Check sent a request: ${current.requests.toList().drop(requestsAtCheck)}")
     }
 
@@ -1131,4 +1157,252 @@ class AccessViewSteps {
 
     @Then("no answer is shown")
     fun noAnswerIsShown() = assertNull(preview.state.value.verdict, "a stale answer is still shown")
+
+    // ================================================================================================================================================
+    // M10-05: the Sign-in tab (feature 23). The app side is the real SignInViewModel; only the broker is fake. "I see ..." reads SignInState (what the tab is told
+    // to draw), like the other tabs; the Compose half is SignInTabUiTest (part 2). EVERY "I see" and "I do not see" step first checks that the tab was read
+    // (screen Loaded): a tab that shows nothing would otherwise pass every "I do not see" step.
+    // ================================================================================================================================================
+
+    private val signInState: SignInState get() = signIn.state.value
+
+    /** The state of a tab that was read; a tab that is Not connected, loading or failed fails the step with that screen named. */
+    private fun readTab(): SignInState {
+        val shown = signInState
+        assertTrue(shown.screen is SignInScreen.Loaded, "the Sign-in tab was not read: screen ${shown.screen}, message ${shown.message}")
+        return shown
+    }
+
+    private fun shownLines(): List<String> = readTab().toDisplayText().lines()
+
+    private fun base64Url(text: String): String = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(text.toByteArray())
+
+    private fun jwtWith(scopes: String?): String {
+        val claims = buildString {
+            append("{\"sub\":\"jdoe\",\"iss\":\"https://keycloak.example/realms/prod\",\"exp\":4102444800")
+            if (scopes != null) append(",\"scope\":\"$scopes\"")
+            append("}")
+        }
+        return base64Url("""{"alg":"RS256","typ":"JWT"}""") + "." + base64Url(claims) + "." + base64Url("signature-of-the-token-0123456789abcdef")
+    }
+
+    private fun holdJwt(scopes: String?) {
+        val jwt = jwtWith(scopes)
+        signInJwt = jwt
+        signInScopes = scopes
+        current.heldSecret = jwt
+    }
+
+    // --- Given: the broker and the connection user ---
+
+    @Given("whoami reports the connection user as an internal user")
+    fun whoamiReportsAnInternalUser() {
+        current.internalUser = true
+        current.addUser(current.user)
+    }
+
+    @Given("whoami reports the token user {string} with the tag {string}")
+    fun whoamiReportsTheTokenUserWithTheTag(user: String, tag: String) {
+        current.user = user
+        becomesTokenUser()
+        current.tags = listOf(tag)
+    }
+
+    @Given("the broker lists for this user the virtual hosts {string} only")
+    fun theBrokerListsForThisUserTheVirtualHostsOnly(vhosts: String) {
+        current.listedVhosts = listOf(vhosts)
+    }
+
+    @Given("the node list shows the OAuth 2 plugin as loaded")
+    fun theNodeListShowsThePlugin() {
+        current.plugins = OAuthPlugin.Loaded
+    }
+
+    @Given("the node list does not show the OAuth 2 plugin")
+    fun theNodeListDoesNotShowThePlugin() {
+        current.plugins = OAuthPlugin.NotLoaded
+    }
+
+    // 401 on /api/nodes although the user was read fine (S-C): the tab must read it as "could not be told", never as a refused sign-in.
+    @Given("the connection user may not read the node list")
+    fun theConnectionUserMayNotReadTheNodeList() {
+        current.pluginsFailure = AccessResult.NotAuthorised
+    }
+
+    // The 6-key answer a node gives right after its start (S-C): the gateway reads it as Unexpected, the fake answers the same.
+    @Given("the node list answers without the list of enabled plugins")
+    fun theNodeListAnswersWithoutEnabledPlugins() {
+        current.pluginsFailure = AccessResult.Unexpected("nodes without enabled_plugins")
+    }
+
+    @Given("the held password is a JWT")
+    fun theHeldPasswordIsAJwt() = holdJwt(null)
+
+    @Given("the held password is a JWT with the scopes {string}")
+    fun theHeldPasswordIsAJwtWithScopes(scopes: String) = holdJwt(scopes)
+
+    // --- When ---
+
+    @When("I open the Sign-in tab of the Access view")
+    fun iOpenTheSignInTab() {
+        signIn.setShown(true)
+        settle()
+    }
+
+    // --- Then: the statement, the honesty sentence, the plugin line ---
+
+    @Then("I see {string}")
+    fun iSeeText(text: String) = assertTrue(text in shownLines(), "\"$text\" is not a line of the tab; the tab shows:\n${signInState.toDisplayText()}")
+
+    @Then("I see that the view shows what RabbitMQ resolved for the user")
+    fun iSeeWhatTheViewShows() {
+        val honesty = checkNotNull(readTab().honesty) { "the honesty sentence is missing" }
+        assertTrue("RabbitMQ resolved" in honesty, "honesty sentence: $honesty")
+    }
+
+    @Then("I see that the identity provider's own setup, such as clients, roles and mappers, is not shown here")
+    fun iSeeWhatTheViewDoesNotShow() {
+        val honesty = checkNotNull(readTab().honesty) { "the honesty sentence is missing" }
+        assertTrue("identity provider" in honesty && "not shown" in honesty, "honesty sentence: $honesty")
+        for (word in listOf("clients", "roles", "mappers")) assertTrue(word in honesty.lowercase(), "'$word' is missing from: $honesty")
+    }
+
+    @Then("I see that the OAuth 2 plugin is loaded")
+    fun iSeeThePluginIsLoaded() {
+        assertEquals(PluginLine.Loaded, readTab().plugin)
+        assertEquals(SignInTexts.PLUGIN_LOADED, signInState.pluginText)
+    }
+
+    @Then("I see that this view cannot tell whether the broker uses it")
+    fun iSeeTheViewCannotTellWhetherTheBrokerUsesIt() {
+        val detail = checkNotNull(readTab().pluginDetail) { "the plugin detail is missing" }
+        assertTrue("cannot tell whether the broker uses it" in detail, "plugin detail: $detail")
+    }
+
+    @Then("I do not see the statement that tokens are in use")
+    fun iDoNotSeeTheTokenStatement() {
+        val shown = readTab()
+        assertTrue(shown.statement != SignInTexts.TOKEN_STATEMENT, "the token statement is shown: ${shown.statement}")
+        assertFalse("signs in with a token" in shown.toDisplayText(), "a token statement is on the tab:\n${shown.toDisplayText()}")
+        assertNull(shown.tokenExplanation)
+        assertNull(shown.resolvedLabel)
+    }
+
+    @Then("I do not see a statement that the broker uses only its own users")
+    fun iDoNotSeeTheOnlyOwnUsersStatement() {
+        val text = readTab().toDisplayText().lowercase()
+        assertFalse("only" in text || "own users" in text, "a claim about the broker's own users is on the tab:\n$text")
+    }
+
+    @Then("I see that it could not be told whether the OAuth 2 plugin is loaded")
+    fun iSeeItCouldNotBeTold() {
+        assertTrue(readTab().plugin is PluginLine.CannotTell, "plugin line: ${signInState.plugin}")
+        assertEquals(SignInTexts.PLUGIN_UNKNOWN, signInState.pluginText)
+        assertTrue(SignInTexts.PLUGIN_UNKNOWN in signInState.toDisplayText().lines())
+    }
+
+    @Then("I see no guess")
+    fun iSeeNoGuess() {
+        val text = readTab().toDisplayText()
+        assertTrue(signInState.plugin is PluginLine.CannotTell, "plugin line: ${signInState.plugin}")
+        assertFalse(SignInTexts.PLUGIN_LOADED in text || SignInTexts.PLUGIN_NOT_LOADED in text, "the tab guesses:\n$text")
+        assertFalse(text.lowercase().let { "only" in it || "own users" in it }, "the tab guesses:\n$text")
+    }
+
+    @Then("a token user is still told that the connection signs in with a token")
+    fun aTokenUserIsStillTold() = assertEquals(SignInTexts.TOKEN_STATEMENT, readTab().statement)
+
+    @Then("I do not see that the OAuth 2 plugin is not in the list of plugins")
+    fun iDoNotSeeThePluginIsMissing() {
+        val shown = readTab()
+        assertTrue(shown.plugin != PluginLine.NotLoaded, "plugin line: ${shown.plugin}")
+        assertFalse(SignInTexts.PLUGIN_NOT_LOADED in shown.toDisplayText(), "the tab says the plugin is missing:\n${shown.toDisplayText()}")
+    }
+
+    // --- Then: what RabbitMQ gives for a token user ---
+
+    @Then("I see the user, the tag and the virtual hosts")
+    fun iSeeTheUserTheTagAndTheVirtualHosts() {
+        val shown = readTab()
+        assertEquals(current.user, shown.user)
+        assertEquals(current.tags, shown.tags)
+        assertEquals(current.listedVhosts, shown.vhosts.map { it.name })
+        val lines = shown.toDisplayText().lines()
+        assertTrue(current.user in lines && current.tags.all { it in lines } && current.listedVhosts.all { host -> lines.any { it.startsWith(host) } }, "the tab shows:\n${shown.toDisplayText()}")
+    }
+
+    @Then("they are labelled as resolved by RabbitMQ from the token")
+    fun theyAreLabelled() {
+        assertEquals(SignInTexts.RESOLVED_LABEL, readTab().resolvedLabel)
+        assertTrue(SignInTexts.RESOLVED_LABEL in signInState.toDisplayText().lines())
+    }
+
+    @Then("I see that the permissions come from the token and are not stored on the broker")
+    fun iSeeThePermissionsComeFromTheToken() {
+        val note = checkNotNull(readTab().permissionsNote) { "the permissions note is missing" }
+        assertTrue("come from the token" in note && "not stored on the broker" in note, "permissions note: $note")
+    }
+
+    @Then("I see that this view cannot list them")
+    fun iSeeTheViewCannotListThem() {
+        val note = checkNotNull(readTab().permissionsNote) { "the permissions note is missing" }
+        assertTrue("cannot list" in note, "permissions note: $note")
+    }
+
+    @Then("the Permissions tab does not show a pattern table for the token user")
+    fun thePermissionsTabShowsNoTableForTheTokenUser() {
+        readTab()
+        permissions.setShown(true)
+        settle()
+        assertFalse(pstate.screen is PermissionsScreen.Loaded, "the Permissions tab shows a table: ${pstate.screen}")
+        assertEquals(emptyList<Any>(), pstate.rows, "pattern rows are shown for a token user")
+        assertEquals(emptyList<Any>(), pstate.topicRows, "topic pattern rows are shown for a token user")
+    }
+
+    // --- Then: secrets and hosts ---
+
+    /** Windows of [SecretGuard.MIN_HELD_SEGMENT] characters of [secret] found in [where], with the place named. */
+    private fun windowsIn(secret: String, where: String): List<String> =
+        (0..secret.length - SecretGuard.MIN_HELD_SEGMENT).map { secret.substring(it, it + SecretGuard.MIN_HELD_SEGMENT) }.filter { it in where }
+
+    private fun everythingTheAppShows(): String = listOf(
+        readTab().toDisplayText(), signInState.toString(), active.state.value.toString(), gateway.log.toList().toString(), pstate.toString(),
+    ).joinToString("\n")
+
+    @Then("the token, and any part of it, is shown nowhere on the screen")
+    fun theTokenIsShownNowhere() {
+        val jwt = checkNotNull(signInJwt) { "the scenario did not set a JWT" }
+        val shown = readTab().toDisplayText() + "\n" + signInState.toString()
+        assertEquals(emptyList<String>(), windowsIn(jwt, shown), "a part of the token is on the tab")
+        assertFalse("eyJ" in shown, "token-shaped text is on the tab")
+    }
+
+    @Then("it is absent from copied text, logs and error messages")
+    fun itIsAbsentFromCopiedTextLogsAndErrors() {
+        val jwt = checkNotNull(signInJwt) { "the scenario did not set a JWT" }
+        // What is copied is what is shown (toDisplayText), the logs are the fake gateway's log, the errors are the message, the detail and the banners.
+        val everything = everythingTheAppShows() + "\n" + listOfNotNull(signInState.message, signInState.detail, signInState.readErrorBanner, signInState.refusalBanner).joinToString("\n")
+        assertEquals(emptyList<String>(), windowsIn(jwt, everything), "a part of the token is in the copied text, a log or an error")
+        assertFalse("eyJ" in everything, "token-shaped text is somewhere the user or a log could see it")
+    }
+
+    @Then("the only requests made went to the profile's own broker")
+    fun theOnlyRequestsWentToTheProfilesOwnBroker() {
+        readTab()
+        settle()
+        val hosts = PROFILE_NAMES.flatMap { accessOf(it).requestedHosts.toList() }.toSet()
+        assertEquals(setOf(profiles.getValue(checkNotNull(held)).host), hosts, "hosts that received a request (none at all would also fail: the tab must have asked)")
+    }
+
+    @Then("no scope read from the token is shown")
+    fun noScopeIsShown() {
+        val scopes = checkNotNull(signInScopes) { "the scenario set no scopes" }
+        val shown = readTab().toDisplayText()
+        assertFalse(scopes in shown, "the scopes of the token are on the tab:\n$shown")
+        // Each scope and each half of a scope (before and after the colon); a short word such as the virtual host "orders" is not a scope, so the halves are not split further.
+        for (part in scopes.split(' ', ':')) if (part.length >= 5) assertFalse(part in shown, "a part of the scopes ('$part') is on the tab:\n$shown")
+    }
+
+    @Then("the token itself is not shown")
+    fun theTokenItselfIsNotShown() = theTokenIsShownNowhere()
 }

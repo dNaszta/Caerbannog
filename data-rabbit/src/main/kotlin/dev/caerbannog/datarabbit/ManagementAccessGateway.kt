@@ -2,6 +2,7 @@ package dev.caerbannog.datarabbit
 
 import dev.caerbannog.core.access.AccessGateway
 import dev.caerbannog.core.access.AccessResult
+import dev.caerbannog.core.access.OAuthPlugin
 import dev.caerbannog.core.access.PatternCell
 import dev.caerbannog.core.access.PatternReading
 import dev.caerbannog.core.access.PermissionRow
@@ -44,6 +45,9 @@ internal class ManagementAccessGateway(
             }
         }
     }
+
+    /** M10-05 COMPILE-ONLY STUB (test developer): `GET /api/nodes`, strict parse; see [AccessGateway.plugins]. Not built: answers Unreachable and sends nothing. */
+    override suspend fun plugins(): AccessResult<OAuthPlugin> = AccessResult.Unreachable
 
     /** Continues with the value of a loaded result and passes every other answer on unchanged: a `when` over the sealed type, so no branch can throw. */
     private suspend fun <T, R> AccessResult<T>.andThen(next: suspend (T) -> AccessResult<R>): AccessResult<R> = when (this) {

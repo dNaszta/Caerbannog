@@ -302,7 +302,7 @@ class FakeConnectionGateway(
             threeXReads = if (threeX) threeXReadsOf(name) else null,
             declareCheck = if (threeX || oddVersion || name in unreadable) null else declareChecks[name],
             // Also on a 3.x connection: the real gateway would refuse, but the fake's request log must show it if a screen asked at all.
-            access = accessOf(name),
+            access = accessOf(name).also { it.host = profile.host },
         )
         opened += held
         log += "opened:$name#${held.number}"

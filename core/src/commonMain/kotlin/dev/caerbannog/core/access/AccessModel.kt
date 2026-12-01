@@ -23,6 +23,22 @@ interface AccessGateway {
      * only when both parse (no half table); a 404 for the user (a token user, or an unknown name) is [AccessResult.NotFound]. Rows keep the broker's order.
      */
     suspend fun permissionsOf(user: String): AccessResult<UserPermissions>
+
+    /**
+     * M10-05: `GET /api/nodes` (administrator or monitoring tag; any other user gets 401, which is [AccessResult.NotAuthorised], never a sign-in refusal of the tab).
+     * Strict parse (spike M10-00, S-C: the first answer after a start had 6 keys, later ones 98): a node counts only when its object has the key `enabled_plugins`;
+     * [OAuthPlugin.Loaded] only when `rabbitmq_auth_backend_oauth2` is listed (in `enabled_plugins` or `applications`) on EVERY node, [OAuthPlugin.NotLoaded] only
+     * when every node answered fully and none lists it. A node without `enabled_plugins`, no node at all, junk, or nodes that differ is [AccessResult.Unexpected]
+     * (never NotLoaded). Fields kept: `name`, `enabled_plugins`, `applications`; nothing else of the answer is kept.
+     */
+    suspend fun plugins(): AccessResult<OAuthPlugin>
+}
+
+/** M10-05: whether the plugin `rabbitmq_auth_backend_oauth2` is loaded on the broker. A typed value, not a Boolean. It says nothing about whether the broker USES it (S-C: that cannot be detected). */
+sealed interface OAuthPlugin {
+    data object Loaded : OAuthPlugin
+
+    data object NotLoaded : OAuthPlugin
 }
 
 /** M10-03: the user names of `GET /api/users` in the broker's order. A name that was hidden by the guard reads [SecretGuard.HIDDEN]; the real name is gone. Nothing else of a user is kept. */
@@ -87,4 +103,6 @@ object UnavailableAccessGateway : AccessGateway {
     override suspend fun users(): AccessResult<UserNames> = AccessResult.NotOffered
 
     override suspend fun permissionsOf(user: String): AccessResult<UserPermissions> = AccessResult.NotOffered
+
+    override suspend fun plugins(): AccessResult<OAuthPlugin> = AccessResult.NotOffered
 }
