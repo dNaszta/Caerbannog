@@ -45,5 +45,5 @@ Whether `mcp-server` has a distributed artefact that needs the same files: not c
 ## Definition of done
 Test first; no unrelated change; `THIRD_PARTY_NOTICES.md` mentions where the notices are shipped.
 
-## Follow-up M10-04g (briefed by the architect, 2026-11-27)
+## Follow-up M10-04g (briefed by the architect, 2026-11-27; now its own brief: `docs/tasks/M10-04g-ship-more-licences.md`, which wins over the paragraph below)
 Goal: `licenses/` holds the licence text for every notice-bearing shipped dependency, not only RE2/J: Paho (EDL 1.0 BSD-3-Clause), java-keyring, jkeychain, zstd-jni (BSD), dbus-java, secret-service, SLF4J (MIT), plus Apache-2.0 text and any upstream NOTICE files for the Apache components; the test `ShippedNoticesTest` gains one file check per added text; read each licence from the upstream tag or pom and record where, as done for RE2/J. Size S, depends on `M10-04c`. Also add `THIRD_PARTY_NOTICES.md` and `licenses/**` to the `package.yml` path filter (one line).
