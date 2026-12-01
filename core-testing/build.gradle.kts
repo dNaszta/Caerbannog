@@ -12,5 +12,5 @@ dependencies {
     api(project(":core"))
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     // M5-08a: FakeManagementBroker speaks JSON like the management API (already the project's JSON library).
-    api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
+    api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 }

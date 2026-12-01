@@ -46,7 +46,7 @@ dependencies {
     testImplementation(compose.runtime)
     testImplementation(compose.desktop.uiTestJUnit4)
     testImplementation(compose.desktop.currentOs)
-    testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     // M2-04: the stream list steps run the view model in virtual time ("30 seconds pass" advances a test scheduler).
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
