@@ -11,6 +11,8 @@ Step 4 (test-developer, 2026-12-01, HEAD 30d7eb8b): pass, no findings. Diff scop
 
 Step 5 (architect, 2026-12-01, HEAD 7d42870f): Accepted, no findings. Diff is only `desktopApp/build.gradle.kts` plus docs; wiring is lazy, reuses the Sync output, no duplicated paths, no test changed, no `package.yml` change. Status: done pending merge on the owner's word. Open and recorded only: F2 (Windows) not checked, F3 (first CI run of `package.yml`) pending, so M10-04g stays "merged, CI unproven". Not reviewed by running: Gradle red checks (relied on steps 2 and 4 records), configuration cache.
 
+Trim (test-developer, 2026-12-01, owner-approved): `ShippedNoticesTest` 12 to 8 tests, no lost protection (non-blank and RE2J BSD wording folded into the merged licence test); `:desktopApp:test --tests '*ShippedNotices*'` green, mutations (delete licence, SLF4J to LF) red, restored.
+
 ## Goal
 Editing a shipped notice (`licenses/*`, `THIRD_PARTY_NOTICES.md`) or `.gitattributes` makes `:desktopApp:test` run again instead of reporting up-to-date, and a local `createDistributable` picks up a changed notice without `--rerun-tasks`.
 
