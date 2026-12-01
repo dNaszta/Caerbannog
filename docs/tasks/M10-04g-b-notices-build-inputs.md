@@ -9,6 +9,8 @@ Step 2 (senior-developer, 2026-12-01): F1 and F4 built, ready for test and revie
 
 Step 4 (test-developer, 2026-12-01, HEAD 30d7eb8b): pass, no findings. Diff scope: only `desktopApp/build.gradle.kts` and docs; wiring is lazy (`tasks.matching{}.configureEach`, `prepareShippedNotices.map{}`), no duplicated wiring. F1 red check seen: `:desktopApp:test` twice, second UP-TO-DATE; one byte in `licenses/APACHE-2.0.txt` and a blank line in `package.yml` each made it execute; reverted, executes once more, then UP-TO-DATE logic as before. F4 seen: one byte appended to the licence, `createDistributable` without `--rerun-tasks` ran and the shipped `Caerbannog.app/Contents/app/resources/licenses/APACHE-2.0.txt` was byte-identical (cmp) to the repo file; after revert and rebuild, identical again. `:desktopApp:test` green. Not run: `.gitattributes` and `THIRD_PARTY_NOTICES.md` edits (same input mechanism), configuration cache, Windows, full suite (senior developer reported `task test` green).
 
+Step 5 (architect, 2026-12-01, HEAD 7d42870f): Accepted, no findings. Diff is only `desktopApp/build.gradle.kts` plus docs; wiring is lazy, reuses the Sync output, no duplicated paths, no test changed, no `package.yml` change. Status: done pending merge on the owner's word. Open and recorded only: F2 (Windows) not checked, F3 (first CI run of `package.yml`) pending, so M10-04g stays "merged, CI unproven". Not reviewed by running: Gradle red checks (relied on steps 2 and 4 records), configuration cache.
+
 ## Goal
 Editing a shipped notice (`licenses/*`, `THIRD_PARTY_NOTICES.md`) or `.gitattributes` makes `:desktopApp:test` run again instead of reporting up-to-date, and a local `createDistributable` picks up a changed notice without `--rerun-tasks`.
 
