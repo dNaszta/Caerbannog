@@ -337,6 +337,7 @@ internal fun AccessWindowContent(composition: AppComposition, control: Connectio
     val access by composition.access.state.collectAsState()
     val permissions by composition.permissions.state.collectAsState()
     val matchPreview by composition.matchPreview.state.collectAsState()
+    val signIn by composition.signIn.state.collectAsState()
     val updatedAt by composition.accessTarget.updatedAtMillis.collectAsState()
     val now = rememberNowMillis()
     LaunchedEffect(access.leaveNotice) {
@@ -354,6 +355,8 @@ internal fun AccessWindowContent(composition: AppComposition, control: Connectio
         permissionsEvents = composition.permissionsEvents,
         matchPreview = matchPreview,
         matchPreviewEvents = composition.matchPreviewEvents,
+        signIn = signIn,
+        signInEvents = composition.signInEvents,
     )
 }
 

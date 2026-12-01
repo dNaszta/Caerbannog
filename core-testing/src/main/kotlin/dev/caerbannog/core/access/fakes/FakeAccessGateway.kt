@@ -2,6 +2,7 @@ package dev.caerbannog.core.access.fakes
 
 import dev.caerbannog.core.access.AccessGateway
 import dev.caerbannog.core.access.AccessResult
+import dev.caerbannog.core.access.OAuthPlugin
 import dev.caerbannog.core.access.PatternCell
 import dev.caerbannog.core.access.PatternReading
 import dev.caerbannog.core.access.PermissionRow
@@ -68,6 +69,25 @@ class FakeAccessGateway : AccessGateway {
     /** M10-03: when set, `permissionsOf` answers this for every user (for example `Unexpected("HTTP 500")`). */
     @Volatile var permissionsFailure: AccessResult<UserPermissions>? = null
 
+    /**
+     * M10-05: what `GET /api/nodes` says about the OAuth 2 plugin once every node answered fully. Default [OAuthPlugin.NotLoaded] (a broker without the plugin).
+     * Honest like the measured broker (S-C): a user with neither the `administrator` nor the `monitoring` tag gets [AccessResult.NotAuthorised] (401), and the
+     * fake keeps nothing of the node answer but this value (no `config_files`, no `auth_mechanisms`).
+     */
+    @Volatile var plugins: OAuthPlugin = OAuthPlugin.NotLoaded
+
+    /**
+     * M10-05: when set, `plugins` answers this instead (for example `NotAuthorised` for a user that may not read the node list, or
+     * `Unexpected("nodes without enabled_plugins")` for the 6-key answer a node gives right after its start, which must never read as "plugin not loaded").
+     */
+    @Volatile var pluginsFailure: AccessResult<OAuthPlugin>? = null
+
+    /** M10-05: the host this fake stands for (the profile's own broker), set when a connection is opened. Every call records it in [requestedHosts]. */
+    @Volatile var host: String = "unset"
+
+    /** M10-05: the hosts every request went to: the "no request to any identity provider" scenario compares this set to the profile's host. */
+    val requestedHosts: MutableSet<String> = Collections.synchronizedSet(LinkedHashSet())
+
     private class Perm(val user: String, val vhost: String, val configure: String, val write: String, val read: String)
     private class Topic(val user: String, val vhost: String, val exchange: String, val write: String, val read: String)
 
@@ -91,7 +111,7 @@ class FakeAccessGateway : AccessGateway {
         topics += Topic(user, vhost, exchange, write, read)
     }
 
-    /** Names of the calls in order: "whoami", "vhosts", "users", "permissions:<user>". Thread-safe; tests may clear it. */
+    /** Names of the calls in order: "whoami", "vhosts", "users", "permissions:<user>", "plugins" (M10-05). Thread-safe; tests may clear it. */
     val requests: MutableList<String> = Collections.synchronizedList(ArrayList())
 
     private val gate = AtomicReference<Pair<String, CallGate>?>(null)
@@ -133,6 +153,13 @@ class FakeAccessGateway : AccessGateway {
         return AccessResult.Loaded(UserPermissions(user, rows, topicRows))
     }
 
+    override suspend fun plugins(): AccessResult<OAuthPlugin> {
+        enter("plugins")
+        common()?.let { return it }
+        if ("administrator" !in tags && "monitoring" !in tags) return AccessResult.NotAuthorised
+        return pluginsFailure ?: AccessResult.Loaded(plugins)
+    }
+
     /** The broker's 401 "Not administrator user": not the management-tag 401, so [AccessResult.NotAuthorised]. */
     private fun administratorOnly(): AccessResult<Nothing>? = if ("administrator" in tags) null else AccessResult.NotAuthorised
 
@@ -153,6 +180,7 @@ class FakeAccessGateway : AccessGateway {
 
     private suspend fun enter(call: String, record: String = call) {
         requests += record
+        requestedHosts += host
         val held = gate.get()
         if (held != null && held.first == call && gate.compareAndSet(held, null)) held.second.await()
     }

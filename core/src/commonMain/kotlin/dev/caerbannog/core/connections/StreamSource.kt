@@ -223,6 +223,9 @@ internal class GuardedAccessGateway(
 
     override suspend fun permissionsOf(user: String): dev.caerbannog.core.access.AccessResult<dev.caerbannog.core.access.UserPermissions> =
         if (isCurrent()) inner.permissionsOf(user) else dev.caerbannog.core.access.AccessResult.Unreachable
+
+    override suspend fun plugins(): dev.caerbannog.core.access.AccessResult<dev.caerbannog.core.access.OAuthPlugin> =
+        if (isCurrent()) inner.plugins() else dev.caerbannog.core.access.AccessResult.Unreachable
 }
 
 internal class GuardedQueueMessageInspector(

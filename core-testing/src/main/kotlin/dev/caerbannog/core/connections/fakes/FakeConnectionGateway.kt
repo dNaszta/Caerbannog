@@ -79,7 +79,11 @@ class FakeConnectionGateway(
         override val declareCheck: dev.caerbannog.core.migrations.DeclareCheck? = null,
         /** M10-02: the access gateway of the connection (whoami, virtual hosts). */
         override val access: dev.caerbannog.core.access.AccessGateway = dev.caerbannog.core.access.UnavailableAccessGateway,
+        /** M10-05: the password the holder keeps for the redaction guard (set by [setHeldSecret], a test value, never a real secret); null when a test sets none. */
+        private val secret: String? = null,
     ) : HeldConnection {
+        override fun heldSecret(): String? = if (isClosed) null else secret
+
         private val closes = AtomicInteger()
         val closeCalls: Int get() = closes.get()
         val isClosed: Boolean get() = closes.get() > 0
@@ -123,6 +127,7 @@ class FakeConnectionGateway(
     private val mqttPublishers = ConcurrentHashMap<String, FakeMqttMessagePublisher>()
     private val queueInspectors = ConcurrentHashMap<String, FakeQueueMessageInspector>()
     private val accessGateways = ConcurrentHashMap<String, dev.caerbannog.core.access.fakes.FakeAccessGateway>()
+    private val heldSecrets = ConcurrentHashMap<String, String>()
     private val numbers = AtomicInteger()
     private val started = Channel<String>(Channel.UNLIMITED)
     private val opened = Collections.synchronizedList(ArrayList<Held>())
@@ -238,6 +243,9 @@ class FakeConnectionGateway(
     fun accessOf(profileName: String): dev.caerbannog.core.access.fakes.FakeAccessGateway =
         accessGateways.getOrPut(profileName) { dev.caerbannog.core.access.fakes.FakeAccessGateway() }
 
+    /** M10-05: the held password of the connections opened for [profileName] from now on, as the real holder keeps it for the guard (`heldSecret()`); a test value only. */
+    fun setHeldSecret(profileName: String, secret: String) { heldSecrets[profileName] = secret }
+
     /** The broker answers 401 "Not management user" for the user of [profileName]: Connect still succeeds, visibility is NONE. */
     fun noManagementTag(profileName: String) {
         catalogOf(profileName).visibility = Visibility.NONE
@@ -302,7 +310,8 @@ class FakeConnectionGateway(
             threeXReads = if (threeX) threeXReadsOf(name) else null,
             declareCheck = if (threeX || oddVersion || name in unreadable) null else declareChecks[name],
             // Also on a 3.x connection: the real gateway would refuse, but the fake's request log must show it if a screen asked at all.
-            access = accessOf(name),
+            access = accessOf(name).also { it.host = profile.host },
+            secret = heldSecrets[name],
         )
         opened += held
         log += "opened:$name#${held.number}"

@@ -46,6 +46,9 @@ import dev.caerbannog.core.access.MatchPreviewState
 import dev.caerbannog.core.access.PermissionsState
 import dev.caerbannog.core.access.PermissionsTexts
 import dev.caerbannog.core.access.SecretGuard
+import dev.caerbannog.core.access.SignInScreen
+import dev.caerbannog.core.access.SignInState
+import dev.caerbannog.core.access.SignInTexts
 import dev.caerbannog.core.access.VhostRowView
 import dev.caerbannog.core.access.VhostsStatus
 import dev.caerbannog.core.connections.ConnectionControlEvents
@@ -64,7 +67,7 @@ import dev.caerbannog.ui.connections.SmallIconSize
 /**
  * The read-only Access screen, Who am I tab (`docs/ux/Access.dc.html`, frames "Who am I: ..."), drawn inside the app frame. It draws the strings of
  * [state] and decides none. [nowMillis] is the clock for "Updated N s ago" and [updatedAtMillis] the time of the last good read. The screen reports
- * [AccessEvents.setShown] on entering and leaving the composition (D3). The Permissions tab (M10-03) is drawn by `PermissionsPage`; the other tabs appear as their slices land.
+ * [AccessEvents.setShown] on entering and leaving the composition (D3). The Permissions tab (M10-03) is drawn by `PermissionsPage` and the Sign-in tab (M10-05) by `SignInPage`; the other tabs appear as their slices land.
  * No control here changes anything: [AccessEvents] has no such method.
  *
  * Stable test tags: accessScreen, accessTabWhoAmI, accessReadOnlyNote, accessMessage, accessLockedDetail, accessFailedDetail, accessRetry,
@@ -85,13 +88,20 @@ fun AccessScreen(
     permissionsEvents: PermissionsEvents = NoPermissionsEvents,
     matchPreview: MatchPreviewState = MatchPreviewState(),
     matchPreviewEvents: MatchPreviewEvents = NoMatchPreviewEvents,
+    signIn: SignInState = SignInState(),
+    signInEvents: SignInEvents = NoSignInEvents,
 ) {
     val currentEvents by rememberUpdatedState(events)
     val currentPermissionsEvents by rememberUpdatedState(permissionsEvents)
+    val currentSignInEvents by rememberUpdatedState(signInEvents)
     var tab by remember { mutableStateOf(AccessTab.WhoAmI) }
     // Each view model reads only while its own tab is selected (D3): switching tabs or leaving the screen reports not shown to the tab that was open.
     DisposableEffect(tab) {
-        val shown = if (tab == AccessTab.Permissions) currentPermissionsEvents::setShown else currentEvents::setShown
+        val shown = when (tab) {
+            AccessTab.WhoAmI -> currentEvents::setShown
+            AccessTab.Permissions -> currentPermissionsEvents::setShown
+            AccessTab.SignIn -> currentSignInEvents::setShown
+        }
         shown(true)
         onDispose { shown(false) }
     }
@@ -100,9 +110,9 @@ fun AccessScreen(
         control = control,
         events = controlEvents,
         onNavigate = onNavigate,
-        actions = { AccessActions(state, updatedAtMillis, nowMillis, events, permissions, permissionsEvents, tab) },
+        actions = { AccessActions(state, updatedAtMillis, nowMillis, events, permissions, permissionsEvents, signIn, signInEvents, tab) },
     ) {
-        AccessBody(state, events, permissions, permissionsEvents, matchPreview, matchPreviewEvents, tab) { tab = it }
+        AccessBody(state, events, permissions, permissionsEvents, matchPreview, matchPreviewEvents, signIn, signInEvents, tab) { tab = it }
     }
 }
 
@@ -114,19 +124,26 @@ private fun RowScope.AccessActions(
     events: AccessEvents,
     permissions: PermissionsState,
     permissionsEvents: PermissionsEvents,
+    signIn: SignInState,
+    signInEvents: SignInEvents,
     tab: AccessTab,
 ) {
     UpdatedAge.text(nowMillis, updatedAtMillis)?.let { age ->
         Text(age, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("updatedAge"))
     }
     // Refresh is useful only while data is on screen and no banner offers its own Retry; a double press is harmless (D3).
-    val canRefresh = if (tab == AccessTab.Permissions) {
-        permissions.screen.hasData && permissions.connectionBanner == null && permissions.refusalBanner == null && permissions.readErrorBanner == null
-    } else {
-        state.screen is Screen.Loaded && state.connectionBanner == null && state.refusalBanner == null && state.readErrorBanner == null
+    val canRefresh = when (tab) {
+        AccessTab.WhoAmI -> state.screen is Screen.Loaded && state.connectionBanner == null && state.refusalBanner == null && state.readErrorBanner == null
+        AccessTab.Permissions ->
+            permissions.screen.hasData && permissions.connectionBanner == null && permissions.refusalBanner == null && permissions.readErrorBanner == null
+        AccessTab.SignIn -> signIn.screen is SignInScreen.Loaded && signIn.connectionBanner == null && signIn.refusalBanner == null && signIn.readErrorBanner == null
     }
     IconButton(
-        onClick = if (tab == AccessTab.Permissions) permissionsEvents::refreshNow else events::refreshNow,
+        onClick = when (tab) {
+            AccessTab.WhoAmI -> events::refreshNow
+            AccessTab.Permissions -> permissionsEvents::refreshNow
+            AccessTab.SignIn -> signInEvents::refreshNow
+        },
         enabled = canRefresh,
         modifier = Modifier.testTag("refreshIcon").semantics { contentDescription = StreamClientsTexts.REFRESH },
     ) {
@@ -134,6 +151,7 @@ private fun RowScope.AccessActions(
     }
 }
 
+/** The page of the selected tab: each tab draws its own state, so Permissions and Sign-in show their frames also when the Who am I read is locked or failed. */
 @Composable
 private fun AccessBody(
     state: AccessState,
@@ -142,45 +160,44 @@ private fun AccessBody(
     permissionsEvents: PermissionsEvents,
     matchPreview: MatchPreviewState,
     matchPreviewEvents: MatchPreviewEvents,
+    signIn: SignInState,
+    signInEvents: SignInEvents,
     tab: AccessTab,
     onTab: (AccessTab) -> Unit,
 ) {
+    when (tab) {
+        AccessTab.Permissions -> PermissionsPage(permissions, permissionsEvents, tab, onTab, matchPreview, matchPreviewEvents)
+        AccessTab.SignIn -> SignInPage(signIn, signInEvents, tab, onTab)
+        AccessTab.WhoAmI -> WhoAmIPage(state, events, tab, onTab)
+    }
+}
+
+@Composable
+private fun WhoAmIPage(state: AccessState, events: AccessEvents, tab: AccessTab, onTab: (AccessTab) -> Unit) {
     when (val screen = state.screen) {
         Screen.NotConnected, Screen.Connecting -> Message(state.message)
-        // The tabs stay when the Who am I read is locked or failed: the Permissions tab has its own frames for the same lock (mockup, "Who am I: locked").
-        Screen.Locked -> MessageWithTabs(tab, onTab, permissions, permissionsEvents, matchPreview, matchPreviewEvents) {
+        // The tab row stays when the Who am I read is locked or failed, so the other tabs can be reached (mockup, "Who am I: locked").
+        Screen.Locked -> MessageWithTabs(tab, onTab) {
             Message(state.message, AppIcon.Block) {
                 state.detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("accessLockedDetail")) }
             }
         }
-        is Screen.Failed -> MessageWithTabs(tab, onTab, permissions, permissionsEvents, matchPreview, matchPreviewEvents) {
+        is Screen.Failed -> MessageWithTabs(tab, onTab) {
             Message(state.message ?: screen.reason, AppIcon.Error) {
                 state.detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("accessFailedDetail")) }
                 state.action?.let { RetryButton(it, events, "accessRetry") }
             }
         }
-        Screen.Loading, Screen.Loaded -> TabbedBody(state, events, permissions, permissionsEvents, matchPreview, matchPreviewEvents, tab, onTab)
+        Screen.Loading, Screen.Loaded -> WhoAmIBody(state, events, tab, onTab)
     }
 }
 
-/** A Who am I message frame that keeps the tab row; the Permissions tab, when selected, draws its own frame instead. */
+/** A message frame that keeps the tab row (shared by Who am I and Sign-in). */
 @Composable
-private fun MessageWithTabs(
-    tab: AccessTab,
-    onTab: (AccessTab) -> Unit,
-    permissions: PermissionsState,
-    permissionsEvents: PermissionsEvents,
-    matchPreview: MatchPreviewState,
-    matchPreviewEvents: MatchPreviewEvents,
-    whoAmI: @Composable () -> Unit,
-) {
-    if (tab == AccessTab.Permissions) {
-        PermissionsPage(permissions, permissionsEvents, tab, onTab, matchPreview, matchPreviewEvents)
-    } else {
-        Column(Modifier.fillMaxSize()) {
-            Column(Modifier.padding(horizontal = 24.dp).padding(top = 16.dp)) { TabRow(tab, onTab) }
-            whoAmI()
-        }
+internal fun MessageWithTabs(tab: AccessTab, onTab: (AccessTab) -> Unit, message: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.padding(horizontal = 24.dp).padding(top = 16.dp)) { TabRow(tab, onTab) }
+        message()
     }
 }
 
@@ -195,17 +212,7 @@ private fun RetryButton(label: String, events: AccessEvents, tag: String) {
 }
 
 @Composable
-private fun TabbedBody(
-    state: AccessState,
-    events: AccessEvents,
-    permissions: PermissionsState,
-    permissionsEvents: PermissionsEvents,
-    matchPreview: MatchPreviewState,
-    matchPreviewEvents: MatchPreviewEvents,
-    tab: AccessTab,
-    onTab: (AccessTab) -> Unit,
-) {
-    if (tab == AccessTab.Permissions) return PermissionsPage(permissions, permissionsEvents, tab, onTab, matchPreview, matchPreviewEvents)
+private fun WhoAmIBody(state: AccessState, events: AccessEvents, tab: AccessTab, onTab: (AccessTab) -> Unit) {
     Column(
         Modifier.fillMaxSize().testTag("accessScreen").verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -229,13 +236,14 @@ internal fun AccessBanners(connection: String?, refusal: String?, readError: Str
     notEncrypted?.let { NotEncryptedBanner(it) }
 }
 
-internal enum class AccessTab { WhoAmI, Permissions }
+internal enum class AccessTab { WhoAmI, Permissions, SignIn }
 
 @Composable
 internal fun TabRow(tab: AccessTab, onTab: (AccessTab) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         TabLabel(WHO_AM_I_TAB, "accessTabWhoAmI", tab == AccessTab.WhoAmI) { onTab(AccessTab.WhoAmI) }
         TabLabel(PermissionsTexts.TAB, "accessTabPermissions", tab == AccessTab.Permissions) { onTab(AccessTab.Permissions) }
+        TabLabel(SignInTexts.TAB, "accessTabSignIn", tab == AccessTab.SignIn) { onTab(AccessTab.SignIn) }
     }
     HorizontalDivider()
 }
@@ -275,10 +283,10 @@ private fun ReadOnlyNote(text: String) {
 }
 
 @Composable
-private fun LoadingRows(message: String?) {
-    Column(Modifier.testTag("accessLoading"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("accessLoadingRow")) }
-        repeat(2) { Text("loading...", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("accessLoadingRow")) }
+internal fun LoadingRows(message: String?, tag: String = "accessLoading") {
+    Column(Modifier.testTag(tag), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("${tag}Row")) }
+        repeat(2) { Text("loading...", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("${tag}Row")) }
     }
 }
 
@@ -317,7 +325,7 @@ private fun WhoAmIContent(state: AccessState, events: AccessEvents) {
 }
 
 @Composable
-private fun Label(text: String) {
+internal fun Label(text: String) {
     Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(LABEL_WIDTH))
 }
 
@@ -343,8 +351,8 @@ private fun VhostTable(rows: List<VhostRowView>) {
 
 // Column and heading words of the Who am I tab, drawn in docs/ux/Access.dc.html; they label fixed fields and carry no state.
 private const val WHO_AM_I_TAB = "Who am I"
-private const val USER_LABEL = "User"
-private const val TAGS_LABEL = "Management tags"
+internal const val USER_LABEL = "User"
+internal const val TAGS_LABEL = "Management tags"
 private const val VHOSTS_HEADING = "Virtual hosts the broker lists for this user"
 private const val VHOST_COLUMN = "Virtual host"
 private const val NOTE_COLUMN = "Note"

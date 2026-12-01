@@ -2,6 +2,7 @@ package dev.caerbannog.desktopapp
 
 import dev.caerbannog.core.access.PermissionsViewModel
 import dev.caerbannog.core.access.AccessViewModel
+import dev.caerbannog.core.access.SignInViewModel
 import dev.caerbannog.core.streams.RefreshTarget
 import dev.caerbannog.ui.access.PermissionsEvents
 import kotlinx.coroutines.flow.StateFlow
@@ -20,16 +21,18 @@ class PermissionsEventsAdapter(private val viewModel: PermissionsViewModel) : Pe
 }
 
 /**
- * What the connection control refreshes and ages while the Access screen is shown: both tabs. Each view model reads only while its own tab is shown, so a
- * refresh reaches the tab on screen and the other one ignores it. The age is the newest successful read of either.
+ * What the connection control refreshes and ages while the Access screen is shown: the three tabs. Each view model reads only while its own tab is shown, so a
+ * refresh reaches the tab on screen and the others ignore it. The age is the newest successful read of the three.
  */
 internal class AccessRefreshTarget(
     private val who: AccessViewModel,
     private val permissions: PermissionsViewModel,
+    private val signIn: SignInViewModel,
     override val updatedAtMillis: StateFlow<Long?>,
 ) : RefreshTarget {
     override fun refreshNow() {
         who.refreshNow()
         permissions.refreshNow()
+        signIn.refreshNow()
     }
 }
