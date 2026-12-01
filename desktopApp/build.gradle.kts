@@ -51,11 +51,24 @@ val prepareShippedNotices by tasks.registering(Sync::class) {
 
 // Compose registers prepareAppResources lazily; wiring it by name keeps run, createDistributable and package* from
 // skipping the copy.
-tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(prepareShippedNotices) }
+tasks.matching { it.name == "prepareAppResources" }.configureEach {
+    dependsOn(prepareShippedNotices)
+    // M10-04g-b: without this input a licence-only edit can leave the packaging copy stale in a local build.
+    inputs.files(prepareShippedNotices.map { it.outputs.files }).withPropertyName("shippedNotices")
+}
+
+// Compose's createDistributable does not track the resources root, so it stayed UP-TO-DATE after a licence edit.
+tasks.matching { it.name == "createDistributable" }.configureEach {
+    inputs.files(prepareShippedNotices.map { it.outputs.files }).withPropertyName("shippedNotices")
+}
 
 tasks.test {
     useJUnitPlatform()
     dependsOn(prepareShippedNotices)
+    // M10-04g-b: the test also reads these files directly; declare them so an edit reruns the test.
+    inputs.files(prepareShippedNotices.map { it.outputs.files }).withPropertyName("shippedNotices")
+    inputs.file(rootProject.file(".gitattributes")).withPropertyName("gitattributes")
+    inputs.file(rootProject.file(".github/workflows/package.yml")).withPropertyName("packageWorkflow")
     // M10-04c: directory the shipped-notices test compares with the repo root files.
     systemProperty("shippedNoticesDir", layout.buildDirectory.dir("shippedResources/common").get().asFile.path)
 }
