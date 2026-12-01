@@ -32,7 +32,7 @@ dependencies {
     // second JSON library. A private DTO in this module carries the @Serializable annotation, not
     // core's ConnectionProfile itself, so core's domain model stays free of any serialization-library
     // import (see JsonFileConnectionProfileRepository's own header comment).
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 
     // Management API reachability probe (StreamAndManagementReachabilityChecker): Ktor client per
     // docs/spec.md's tech-stack table ("Management API: Ktor client ..."), using the Java engine
