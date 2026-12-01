@@ -4,6 +4,7 @@ Milestone: M10    Depends on: M10-04c (merged on the owner's word; this branch i
 
 ## Status
 Step 1 (brief, architect, 2026-12-01, branch `M10-04g-ship-more-licences`, from main 0900bf26): brief written, scope confirmed against the real runtime classpath (`./gradlew --offline :desktopApp:dependencies --configuration jvmRuntimeClasspath`, same tree for `mcp-server` through `core`). Test and implementation not started. Nothing was built or tested in step 1.
+Step 2 (tests first, test developer, 2026-12-01): four tests added to `ShippedNoticesTest` (expected list of 10 files incl. RE2J present in repo and shipped with equal bytes; each non-empty; every file in `licenses/` and every expected name appears in `THIRD_PARTY_NOTICES.md`; `package.yml` `paths:` contains `'THIRD_PARTY_NOTICES.md'` and `'licenses/**'`). Red as intended: 4 of 9 fail (files missing, not named, paths missing), the 5 older tests pass. Licence files not created. Senior developer: if the classpath re-check (scope 3) adds or renames a file, extend `expectedLicenceFiles` in the test and tell the architect.
 
 ## Goal
 `licenses/` holds, for every dependency that is on the runtime classpath of the installer, the full licence text that the licence asks to be redistributed with binaries (and the upstream NOTICE text where Apache-2.0 section 4(d) applies); `THIRD_PARTY_NOTICES.md` names each file; `ShippedNoticesTest` fails if a listed file is missing or not shipped; `package.yml` runs when the notices change.

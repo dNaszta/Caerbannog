@@ -62,4 +62,62 @@ class ShippedNoticesTest {
         assertTrue(text.contains("shippedResources"),
             "THIRD_PARTY_NOTICES.md must mention where the notices are shipped (shippedResources)")
     }
+
+    // M10-04g: licence texts the runtime classpath asks to be redistributed with binaries.
+    private val expectedLicenceFiles = listOf(
+        "RE2J-LICENSE.txt",
+        "APACHE-2.0.txt",
+        "NOTICE-proton-j.txt",
+        "PAHO-EDL-1.0.txt",
+        "JAVA-KEYRING-LICENSE.txt",
+        "JKEYCHAIN-LICENSE.txt",
+        "ZSTD-JNI-LICENSE.txt",
+        "DBUS-JAVA-LICENSE.txt",
+        "SECRET-SERVICE-LICENSE.txt",
+        "SLF4J-LICENSE.txt",
+    )
+
+    @Test
+    fun `every expected licence file is in the repo and shipped with equal bytes`() {
+        val problems = mutableListOf<String>()
+        for (name in expectedLicenceFiles) {
+            val source = File(repoRoot, "licenses/$name")
+            val copy = File(shipped, "licenses/$name")
+            when {
+                !source.isFile -> problems += "licenses/$name is missing in the repo"
+                !copy.isFile -> problems += "licenses/$name is not shipped (missing in $shipped/licenses)"
+                !source.readBytes().contentEquals(copy.readBytes()) -> problems += "shipped $name differs from the repo copy"
+            }
+        }
+        assertTrue(problems.isEmpty(), "Licence files not in place:\n" + problems.joinToString("\n"))
+    }
+
+    @Test
+    fun `every expected licence file is not empty`() {
+        val problems = expectedLicenceFiles.filter { name ->
+            val f = File(repoRoot, "licenses/$name")
+            !f.isFile || f.readText().isBlank()
+        }
+        assertTrue(problems.isEmpty(), "Licence files missing or empty in licenses/: $problems")
+    }
+
+    @Test
+    fun `every file in licenses is named in THIRD_PARTY_NOTICES md`() {
+        val notices = File(repoRoot, "THIRD_PARTY_NOTICES.md").readText()
+        val unnamed = File(repoRoot, "licenses").listFiles { f -> f.isFile }.orEmpty().map { it.name }
+            .filter { !notices.contains(it) }
+        val missingFromNotices = expectedLicenceFiles.filter { !notices.contains(it) }
+        assertTrue(unnamed.isEmpty() && missingFromNotices.isEmpty(),
+            "THIRD_PARTY_NOTICES.md must name every licence file. Files in licenses/ not named: $unnamed; " +
+                "expected files not named: $missingFromNotices")
+    }
+
+    @Test
+    fun `package workflow runs when the notices change`() {
+        val workflow = File(repoRoot, ".github/workflows/package.yml").readText()
+        val paths = workflow.lines().map { it.trim() }
+        for (entry in listOf("- 'THIRD_PARTY_NOTICES.md'", "- 'licenses/**'")) {
+            assertTrue(entry in paths, "package.yml paths: filter must contain $entry, but it does not")
+        }
+    }
 }
