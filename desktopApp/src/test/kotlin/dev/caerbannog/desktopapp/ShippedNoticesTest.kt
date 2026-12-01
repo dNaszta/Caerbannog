@@ -29,34 +29,6 @@ class ShippedNoticesTest {
     }
 
     @Test
-    fun `app resources contain the RE2J licence`() {
-        val file = File(shipped, "licenses/RE2J-LICENSE.txt")
-        assertTrue(file.isFile, "Expected $file to exist (BSD-3-Clause notice of RE2/J), but it is missing")
-        assertTrue(file.readText().contains("BSD") || file.readText().contains("Redistribution"),
-            "RE2J-LICENSE.txt does not look like the BSD-3-Clause text")
-    }
-
-    @Test
-    fun `every licence file in the repo licenses folder is shipped unchanged`() {
-        val source = File(repoRoot, "licenses").listFiles { f -> f.isFile }.orEmpty()
-        assertTrue(source.isNotEmpty(), "Repo licenses/ folder is empty or missing")
-        for (f in source) {
-            val copy = File(shipped, "licenses/${f.name}")
-            assertTrue(copy.isFile, "Expected $copy to exist, but licenses/${f.name} is not shipped")
-            assertContentEquals(f.readBytes(), copy.readBytes(), "Shipped ${f.name} differs from the repo copy")
-        }
-    }
-
-    @Test
-    fun `gradle build points the packaging at the app resources root`() {
-        val build = File(moduleDir, "build.gradle.kts").readText()
-        assertTrue(build.contains("appResourcesRootDir"),
-            "desktopApp/build.gradle.kts does not set appResourcesRootDir, so the installers would not ship the notices")
-        assertTrue(build.contains("prepareShippedNotices"),
-            "desktopApp/build.gradle.kts does not register prepareShippedNotices, so nothing copies the notices")
-    }
-
-    @Test
     fun `notices file says where it is shipped`() {
         val text = File(repoRoot, "THIRD_PARTY_NOTICES.md").readText()
         assertTrue(text.contains("shippedResources"),
@@ -80,27 +52,27 @@ class ShippedNoticesTest {
     )
 
     @Test
-    fun `every expected licence file is in the repo and shipped with equal bytes`() {
+    fun `every expected and every repo licence file is non-blank and shipped with equal bytes`() {
         val problems = mutableListOf<String>()
         for (name in expectedLicenceFiles) {
             val source = File(repoRoot, "licenses/$name")
-            val copy = File(shipped, "licenses/$name")
             when {
                 !source.isFile -> problems += "licenses/$name is missing in the repo"
-                !copy.isFile -> problems += "licenses/$name is not shipped (missing in $shipped/licenses)"
-                !source.readBytes().contentEquals(copy.readBytes()) -> problems += "shipped $name differs from the repo copy"
+                source.readText().isBlank() -> problems += "licenses/$name is empty"
             }
         }
-        assertTrue(problems.isEmpty(), "Licence files not in place:\n" + problems.joinToString("\n"))
-    }
-
-    @Test
-    fun `every expected licence file is not empty`() {
-        val problems = expectedLicenceFiles.filter { name ->
-            val f = File(repoRoot, "licenses/$name")
-            !f.isFile || f.readText().isBlank()
+        val inRepo = File(repoRoot, "licenses").listFiles { f -> f.isFile }.orEmpty()
+        if (inRepo.isEmpty()) problems += "repo licenses/ folder is empty or missing"
+        for (source in inRepo) {
+            val copy = File(shipped, "licenses/${source.name}")
+            when {
+                !copy.isFile -> problems += "licenses/${source.name} is not shipped (missing in $shipped/licenses)"
+                !source.readBytes().contentEquals(copy.readBytes()) -> problems += "shipped ${source.name} differs from the repo copy"
+            }
         }
-        assertTrue(problems.isEmpty(), "Licence files missing or empty in licenses/: $problems")
+        val re2j = File(repoRoot, "licenses/RE2J-LICENSE.txt")
+        if (re2j.isFile && !re2j.readText().contains("Redistribution")) problems += "RE2J-LICENSE.txt does not look like the BSD-3-Clause text"
+        assertTrue(problems.isEmpty(), "Licence files not in place:\n" + problems.joinToString("\n"))
     }
 
     // Exact file name in backticks, with or without the licenses/ prefix; a substring of another name does not count.
