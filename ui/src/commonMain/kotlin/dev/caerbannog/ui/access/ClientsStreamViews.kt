@@ -130,8 +130,7 @@ private fun ConsumersTable(rows: List<StreamConsumerView>, sideways: ScrollState
     val columns = STREAM_CONSUMER_COLUMNS
     Column(Modifier.fillMaxWidth().testTag("clientsStreamConsumers"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TableHeading(CONSUMERS_HEADING, rows.size, "clientsStreamConsumersCount")
-        // Both tables draw a scrollbar for the shared position; only the first carries the tag, because the UI test reads the tag as exactly one node.
-        TableBody(columns, sideways, scrollbarTag = null) {
+        TableBody(columns, sideways, scrollbarTag = "clientsStreamScrollbar") {
             rows.forEachIndexed { i, c ->
                 TableRow("clientsStreamConsumerRow:$i") {
                     Cell(c.name, columns[0], "clientsStreamConsumerName:$i")
