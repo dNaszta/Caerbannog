@@ -30,6 +30,8 @@ Feature: Model Context Protocol (MCP) server
     And the tools list contains "caerbannog_list_mqtt_clients"
     And the tools list contains "caerbannog_publish_mqtt"
     And the tools list does not contain any tool that reads or purges queue messages
+    And the tools list contains no tool that creates or removes a Shovel
+    And the tools list contains no tool that closes a connection
 
   Scenario: MCP server lists configured connection profiles without revealing secrets
     When the client calls MCP tool "caerbannog_list_profiles"
