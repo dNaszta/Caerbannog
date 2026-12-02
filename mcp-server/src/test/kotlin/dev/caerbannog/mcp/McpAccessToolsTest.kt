@@ -923,8 +923,10 @@ class McpAccessToolsTest {
     @Test
     fun `a cancellation from the connection is not turned into a tool result`() {
         val world = AccessToolsWorld(providerFails = kotlinx.coroutines.CancellationException("cancelled"))
-        val response = world.server.handleRequest("""{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"$S","arguments":{"profile":"prod-eu"}}}""")!!
-        assertFalse(response.contains(AccessToolTexts.CONNECT_FAILED), "cancellation must be rethrown, not reported as a connect failure: $response")
+        // M10-08c item 3: handleRequest rethrows the cancellation; it is neither a tool result nor a JSON-RPC "Internal error" answer.
+        val request = """{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"$S","arguments":{"profile":"prod-eu"}}}"""
+        val thrown = kotlin.test.assertFailsWith<kotlinx.coroutines.CancellationException> { world.server.handleRequest(request) }
+        assertEquals("cancelled", thrown.message)
     }
 
     @Test
