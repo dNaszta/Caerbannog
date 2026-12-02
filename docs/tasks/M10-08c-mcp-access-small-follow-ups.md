@@ -62,3 +62,5 @@ Round 2 (senior developer, 2026-12-02): `McpServer.runStdio` catches `Cancellati
 
 ### Round 2 re-review (architect, 2026-12-02, HEAD 591af947): ACCEPTED. DONE, pending merge on the owner's word
 Looked at `git diff 9f6744d4..HEAD`: `runStdio` catches `CancellationException` around `handleRequest`, answers a fixed -32603 "Request cancelled" (no id, exception text never used or logged), continues; the test (secret-shaped cancel message, then a `ping` still answered, timeout guard) is sound. Not run by me: tests (senior developer's fast suite green; test developer's clean re-run reported separately). Finding 1 closed. `M10-08b` is DONE with it (same branch, kept).
+
+Step 4 round 2 (test developer, 2026-12-02, HEAD 591af947): clean re-run of core, data-rabbit, ui, desktopApp, acceptance-tests and mcp-server: 12013 tests, 0 failed. runStdio fix reviewed: fixed message, exception text unused, loop continues, flush kept. Minor: a notification (no id) whose handling is cancelled is also answered with the error (the outer catch already did this before). Pass.
