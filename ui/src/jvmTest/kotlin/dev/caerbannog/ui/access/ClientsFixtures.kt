@@ -23,15 +23,20 @@ import dev.caerbannog.core.streams.StreamClientsTexts
  * so the texts and counts are the product's; everything else is a plain state. The hostile values are made up (never real credentials).
  */
 internal object ClientsFixtures {
-    private fun conn(user: String, name: String, label: String?, product: String? = "Java client", channels: Int = 1) = ClientConnection(
+    /** The clock of every frame: fixed, so the "Connected" cells are the same on every run. */
+    const val NOW: Long = 1_800_000_000_000L
+    private const val HOUR = 3_600_000L
+    private const val DAY = 24 * HOUR
+
+    private fun conn(user: String, name: String, label: String?, product: String? = "Java client", channels: Int = 1, connectedAgo: Long? = 3 * HOUR) = ClientConnection(
         user = user, name = name, vhost = "/", node = "rabbit@node-1", peer = name.substringBefore(" ->"), protocol = "AMQP 0-9-1", state = "running", channels = channels, tls = true,
-        authMechanism = "PLAIN", connectedAtMillis = 1_795_598_146_143, product = product, version = if (product == null) null else "5.20", platform = if (product == null) null else "Linux",
+        authMechanism = "PLAIN", connectedAtMillis = connectedAgo?.let { NOW - it }, product = product, version = if (product == null) null else "5.20", platform = if (product == null) null else "Linux",
         connectionName = label,
     )
 
-    val billing1 = conn("svc-billing", "10.0.4.21:51234 -> 10.0.0.5:5671", "billing-worker-1")
+    val billing1 = conn("svc-billing", "10.0.4.21:51234 -> 10.0.0.5:5671", "billing-worker-1", connectedAgo = 2 * DAY)
     val billingHidden = conn("svc-billing", "10.0.4.22:51980 -> 10.0.0.5:5671", SecretGuard.HIDDEN)
-    val billingNoName = conn("svc-billing", "10.0.7.8:40022 -> 10.0.0.5:5671", null, product = null)
+    val billingNoName = conn("svc-billing", "10.0.7.8:40022 -> 10.0.0.5:5671", null, product = null, connectedAgo = null)
 
     val connections: List<ClientConnection> = listOf(
         conn("svc-orders", "10.0.1.1:40001 -> 10.0.0.5:5671", "orders-1", channels = 3), conn("svc-orders", "10.0.1.2:40002 -> 10.0.0.5:5671", "orders-2", channels = 2),

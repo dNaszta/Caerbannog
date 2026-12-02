@@ -93,6 +93,8 @@ class ClientsTabUiTest {
             "Consumer tag", "Connection", "Channel", "Active", "Publishers", "Publishes to", "Which routes to", "Virtual host", "Queue", "loading...", "exchange", "queue",
         )
         val TAB_LABELS = setOf("Who am I", "Permissions", "Sign-in", ClientsTexts.TAB)
+        /** The "Connected" cell: an age computed from the clock, not a line of the state ([dev.caerbannog.core.access.ConnectedAge]). */
+        val AGO = Regex("\\d+ (s|min|h|days?) ago")
         val FORBIDDEN = Regex("close|disconnect|stop|delete|purge|acknowledge|\\back\\b|reject|requeue|get message|consume message|kill", RegexOption.IGNORE_CASE)
     }
 
@@ -102,7 +104,7 @@ class ClientsTabUiTest {
         setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 AccessScreen(
-                    SignInFixtures.who, null, 10_000L, WhoEvents(), SignInFixtures.control, SignInFixtures.noopControl,
+                    SignInFixtures.who, null, ClientsFixtures.NOW, WhoEvents(), SignInFixtures.control, SignInFixtures.noopControl,
                     clients = state, clientsEvents = events, clientsQueues = queues,
                 )
             }
@@ -193,6 +195,9 @@ class ClientsTabUiTest {
         assertEquals(ClientsTexts.NO_NAME, text("clientsConnectionLabel:${ClientsFixtures.billingNoName.name}"))
         assertEquals("Java client 5.20 (Linux)", text("clientsConnectionClient:${ClientsFixtures.billing1.name}"))
         assertEquals(ClientsTexts.UNKNOWN_CLIENT, text("clientsConnectionClient:${ClientsFixtures.billingNoName.name}"))
+        assertEquals("2 days ago", text("clientsConnectionConnected:${ClientsFixtures.billing1.name}"))
+        assertEquals("3 h ago", text("clientsConnectionConnected:${ClientsFixtures.billingHidden.name}"))
+        assertEquals("", text("clientsConnectionConnected:${ClientsFixtures.billingNoName.name}"), "no connection time: an empty cell, no invented age")
         assertEquals(s.hiddenNotice, text("clientsHiddenNotice"))
         assertEquals(0, countWithPrefix("clientsConnectionRow:svc-orders"), "a collapsed group shows no connection")
     }
@@ -415,7 +420,7 @@ class ClientsTabUiTest {
             runDesktopComposeUiTest(1280, 900) {
                 show(state)
                 val display = state.toDisplayText()
-                val own = shownTexts().filter { t -> t !in FIXED_LABELS && t !in TAB_LABELS && t !in display }
+                val own = shownTexts().filter { t -> t !in FIXED_LABELS && t !in TAB_LABELS && t !in display && !AGO.matches(t) }
                 assertEquals(emptySet(), own.toSet(), "frame $name draws a text that is not the state's: $own")
             }
         }

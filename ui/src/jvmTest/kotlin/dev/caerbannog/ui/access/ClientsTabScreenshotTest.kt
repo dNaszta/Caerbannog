@@ -37,7 +37,7 @@ class ClientsTabScreenshotTest {
         setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 AccessScreen(
-                    SignInFixtures.who, 5_000L, 10_000L, Who(), SignInFixtures.control, SignInFixtures.noopControl,
+                    SignInFixtures.who, ClientsFixtures.NOW - 5_000L, ClientsFixtures.NOW, Who(), SignInFixtures.control, SignInFixtures.noopControl,
                     clients = state, clientsEvents = NoClientsEvents, clientsQueues = ClientsFixtures.queues,
                 )
             }
