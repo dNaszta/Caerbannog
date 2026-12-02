@@ -321,6 +321,7 @@ internal class ManagementAccessGateway(
             platform = f["client_properties.platform"],
             // The user-provided name is the stand-in when the client sent no connection_name (S-N); both are scanned.
             connectionName = f["client_properties.connection_name"] ?: f["user_provided_name"],
+            clientId = f["client_properties.client_id"],
         )
     }
 

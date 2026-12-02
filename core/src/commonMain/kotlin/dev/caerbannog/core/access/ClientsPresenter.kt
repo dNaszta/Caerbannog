@@ -70,12 +70,12 @@ object ClientsPresenter {
 
     /**
      * The MQTT clients among [connections] (protocol starts with `MQTT`, case-insensitive), the user filter applied (case-insensitive substring of the user, blank keeps all),
-     * sorted by user then label (case-insensitive, then as written). Label: the socket name of the broker (the client id joins it in the M10-07 widening commit).
+     * sorted by user then label (case-insensitive, then as written). Label: the MQTT client id (guarded), else the socket name of the broker.
      */
     fun mqttClients(connections: List<ClientConnection>, userFilter: String): List<MqttClientView> =
         connections
             .filter { it.protocol?.startsWith("MQTT", ignoreCase = true) == true && matches(it.user, userFilter) }
-            .map { MqttClientView(user = it.user, label = it.name, peer = it.peer, protocol = it.protocol.orEmpty(), tls = it.tls) }
+            .map { MqttClientView(user = it.user, label = it.clientId ?: it.name, peer = it.peer, protocol = it.protocol.orEmpty(), tls = it.tls) }
             .sortedWith(compareBy<MqttClientView, String>(String.CASE_INSENSITIVE_ORDER) { it.user }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.label }.thenBy { it.user }.thenBy { it.label })
 
     /**

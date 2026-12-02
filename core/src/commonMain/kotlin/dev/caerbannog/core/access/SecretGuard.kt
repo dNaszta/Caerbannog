@@ -29,6 +29,9 @@ object SecretGuard {
     const val REASON_NO_MANAGEMENT_TAG: String = "The management tag is needed."
     const val REASON_REFUSED: String = "The broker refused the sign-in."
 
+    /** The one `client_properties` key kept for MQTT connections only (M10-07). */
+    private const val MQTT_CLIENT_ID: String = "client_id"
+
     private val shapes: List<Regex> = listOf(
         Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*"),
         Regex("\\bbearer\\s+\\S", RegexOption.IGNORE_CASE),
@@ -63,6 +66,8 @@ object SecretGuard {
         for (field in connectionFields) scalar(record[field])?.let { raw[field] = it }
         val client = record["client_properties"] as? JsonObject
         if (client != null) for (field in clientProperties) scalar(client[field])?.let { raw["client_properties.$field"] = it }
+        // M10-07 (Q-07-1 a): the MQTT client id, for MQTT connections only; guarded like every other value.
+        if (client != null && raw["protocol"]?.startsWith("MQTT", ignoreCase = true) == true) scalar(client[MQTT_CLIENT_ID])?.let { raw["client_properties.$MQTT_CLIENT_ID"] = it }
         return guarded(raw, heldSecret)
     }
 
