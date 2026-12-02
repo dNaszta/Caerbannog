@@ -123,6 +123,10 @@ class ClientsTabUiTest {
 
     private fun DesktopComposeUiTest.present(vararg tags: String) = tags.forEach { onNodeWithTag(it, useUnmergedTree = true).assertExists("no node with tag $it") }
 
+    /** The reused banners draw "<banner text>. <AccessTexts.CONNECTION_LOST_DETAIL>" (or the refusal / read-error text followed by it): the state holds the banner text, the screen appends the detail. */
+    private fun isBannerDetail(text: String, state: ClientsState): Boolean =
+        listOfNotNull(state.connectionBanner, state.refusalBanner, state.readErrorBanner).any { text.startsWith(it) && text.endsWith(AccessTexts.CONNECTION_LOST_DETAIL) }
+
     private fun DesktopComposeUiTest.countWithPrefix(prefix: String): Int =
         onAllNodes(SemanticsMatcher("tag starts with $prefix") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true }, useUnmergedTree = true).fetchSemanticsNodes().size
 
@@ -420,7 +424,7 @@ class ClientsTabUiTest {
             runDesktopComposeUiTest(1280, 900) {
                 show(state)
                 val display = state.toDisplayText()
-                val own = shownTexts().filter { t -> t !in FIXED_LABELS && t !in TAB_LABELS && t !in display && !AGO.matches(t) }
+                val own = shownTexts().filter { t -> t !in FIXED_LABELS && t !in TAB_LABELS && t !in display && !AGO.matches(t) && !isBannerDetail(t, state) }
                 assertEquals(emptySet(), own.toSet(), "frame $name draws a text that is not the state's: $own")
             }
         }

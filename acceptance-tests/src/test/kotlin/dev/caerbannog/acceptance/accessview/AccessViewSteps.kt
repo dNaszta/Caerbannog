@@ -1908,9 +1908,11 @@ class AccessViewSteps {
             override fun refreshNow() = Unit
             override fun retry() = Unit
         }
+        // The Who am I state only has to let the tab row show (the Clients tab draws its own state).
+        val loadedWho = AccessState(screen = AccessScreen.Loaded, message = null, readOnlyNote = AccessTexts.READ_ONLY_NOTE, user = "ops-admin", tags = listOf("administrator"), vhostsStatus = VhostsStatus.Listed)
         val shown = cstate
         androidx.compose.ui.test.runDesktopComposeUiTest(1280, 900) {
-            setContent { dev.caerbannog.ui.access.AccessScreen(AccessState(), null, 0L, noAccess, chip, noControl, clients = shown) }
+            setContent { dev.caerbannog.ui.access.AccessScreen(loadedWho, null, 0L, noAccess, chip, noControl, clients = shown) }
             onNodeWithTag("accessTabClients").performClick()
             waitForIdle()
             onNodeWithTag("clientsScreen", useUnmergedTree = true).assertExists("the Clients tab draws nothing for the state ${shown.screen}")
