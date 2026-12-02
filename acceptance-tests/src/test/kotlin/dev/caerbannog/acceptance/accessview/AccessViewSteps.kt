@@ -16,8 +16,11 @@ import dev.caerbannog.core.access.AccessViewModel
 import dev.caerbannog.core.access.ClientsColumns
 import dev.caerbannog.core.access.ClientsLimits
 import dev.caerbannog.core.access.ClientsMode
+import dev.caerbannog.core.access.ClientsQueueChoice
+import dev.caerbannog.core.access.ClientsQueueLoader
 import dev.caerbannog.core.access.ClientsScreen
 import dev.caerbannog.core.access.ClientsState
+import dev.caerbannog.core.access.ClientsTargetKind
 import dev.caerbannog.core.access.ClientsTexts
 import dev.caerbannog.core.access.ClientsViewModel
 import dev.caerbannog.core.access.PublishersView
@@ -40,6 +43,7 @@ import dev.caerbannog.core.access.SignInScreen
 import dev.caerbannog.core.access.SignInState
 import dev.caerbannog.core.access.SignInTexts
 import dev.caerbannog.core.access.SignInViewModel
+import dev.caerbannog.core.access.StreamClientsView
 import dev.caerbannog.core.access.VhostsStatus
 import dev.caerbannog.core.access.fakes.FakeAccessGateway
 import dev.caerbannog.core.connections.ActiveConnection
@@ -52,6 +56,8 @@ import dev.caerbannog.core.connections.DeclaredPermissions
 import dev.caerbannog.core.connections.LinkState
 import dev.caerbannog.core.connections.fakes.FakeAppSettings
 import dev.caerbannog.core.connections.fakes.FakeConnectionGateway
+import dev.caerbannog.core.connections.fakes.FakeStreamCatalog
+import dev.caerbannog.core.topology.QueueRow
 import dev.caerbannog.core.streams.RefreshClock
 import io.cucumber.java.After
 import io.cucumber.java.Before
@@ -141,6 +147,12 @@ class AccessViewSteps {
     private var clientsHostileValue: String? = null
     private var clientRequestsNoted = -1
 
+    // M10-07: the queue picker (lazy: only the picker scenario creates it), the names the Background declared (the picker offers what the broker has), the broker name of each stream user's connection.
+    private var pickerLoader: ClientsQueueLoader? = null
+    private val declaredQueues = linkedSetOf<String>()
+    private val declaredStreams = linkedSetOf<String>()
+    private val streamConnections = linkedMapOf<String, String>()
+
     private val state: AccessState get() = vm.state.value
     private val pstate: PermissionsState get() = permissions.state.value
 
@@ -175,6 +187,10 @@ class AccessViewSteps {
         clientsFragment = null
         clientsHostileValue = null
         clientRequestsNoted = -1
+        pickerLoader = null
+        declaredQueues.clear()
+        declaredStreams.clear()
+        streamConnections.clear()
         clients = ClientsViewModel(
             active = active,
             settings = settings,
@@ -229,6 +245,7 @@ class AccessViewSteps {
         permissions.close()
         signIn.close()
         clients.close()
+        pickerLoader?.close()
         active.close()
     }
 
@@ -360,12 +377,12 @@ class AccessViewSteps {
 
     private fun assertOnlyReads() {
         val gatewayMethods = AccessGateway::class.java.methods.map { it.name }.toSet()
-        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins", "connections", "consumers", "queuePublishers"), gatewayMethods, "the access gateway has reads only; a new method needs a decision")
+        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins", "connections", "consumers", "queuePublishers", "streamClients"), gatewayMethods, "the access gateway has reads only; a new method needs a decision")
         val allowed = setOf("getState", "getUpdatedAtMillis", "setShown", "refreshNow", "retry", "noticeShown", "close")
         val own = AccessViewModel::class.java.methods.filter { !Modifier.isStatic(it.modifiers) && it.declaringClass == AccessViewModel::class.java }.map { it.name }
         assertTrue(own.all { it in allowed }, "unexpected public methods on the Access view model: ${own.filter { it !in allowed }}")
-        // M10-06: the Clients view model reads, filters and navigates; nothing in it closes a connection or touches a queue message.
-        val clientsAllowed = setOf("getState", "getUpdatedAtMillis", "setShown", "refreshNow", "retry", "setUserFilter", "toggleUser", "openConnection", "chooseQueue", "showUsers", "close")
+        // M10-06 / M10-07 (`chooseStream` is a choice of target, like `chooseQueue`): the Clients view model reads, filters and navigates; nothing in it closes a connection or touches a queue message.
+        val clientsAllowed = setOf("getState", "getUpdatedAtMillis", "setShown", "refreshNow", "retry", "setUserFilter", "toggleUser", "openConnection", "chooseQueue", "chooseStream", "showUsers", "close")
         val clientsOwn = ClientsViewModel::class.java.methods.filter { !Modifier.isStatic(it.modifiers) && it.declaringClass == ClientsViewModel::class.java }.map { it.name }
         assertTrue(clientsOwn.all { it in clientsAllowed }, "unexpected public methods on the Clients view model: ${clientsOwn.filter { it !in clientsAllowed }}")
         assertTrue(state.readOnlyNote == null || state.readOnlyNote == AccessTexts.READ_ONLY_NOTE)
@@ -949,7 +966,7 @@ class AccessViewSteps {
     @Then("every request sent to the broker was a GET")
     fun everyRequestWasAGet() {
         val gatewayMethods = AccessGateway::class.java.methods.map { it.name }.toSet()
-        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins", "connections", "consumers", "queuePublishers"), gatewayMethods, "the gateway has reads only")
+        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins", "connections", "consumers", "queuePublishers", "streamClients"), gatewayMethods, "the gateway has reads only")
         val allowed = Regex("whoami|vhosts|users|permissions:.+")
         val sent = current.requests.toList()
         assertTrue(sent.any { it.startsWith("permissions:") }, "the scenario must have read permissions: $sent")
@@ -1156,7 +1173,7 @@ class AccessViewSteps {
     @Then("no message was published and no queue was read")
     fun noMessageWasPublishedAndNoQueueWasRead() {
         val gatewayMethods = AccessGateway::class.java.methods.map { it.name }.toSet()
-        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins", "connections", "consumers", "queuePublishers"), gatewayMethods, "the gateway has reads of the Access view only")
+        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins", "connections", "consumers", "queuePublishers", "streamClients"), gatewayMethods, "the gateway has reads of the Access view only")
         assertEquals(requestsAtCheck, current.requests.size, "Check sent a request: ${current.requests.toList().drop(requestsAtCheck)}")
     }
 
@@ -1493,13 +1510,18 @@ class AccessViewSteps {
     fun theQueueHasTheConsumer(queue: String, vhost: String, tag: String, user: String) {
         val connection = addUserConnections(user, 1).single()
         current.addConsumer(queue, vhost, tag, user, connection)
+        declaredQueues += queue
     }
 
-    // A stream's consumer is also in /api/consumers (S-F); its publisher is not in any list of this slice (M10-07 reads the stream endpoints), so only the consumer is put on the broker.
+    // A stream's consumer is also in /api/consumers (S-F) (@m10-06); since M10-07 the stream endpoints are read too, so the publisher and the consumer are on those endpoints as well (rows of the user's connection).
     @Given("the stream {string} on {string} has a publisher and a consumer of the user {string}")
     fun theStreamHasAPublisherAndAConsumer(stream: String, vhost: String, user: String) {
         val connection = addUserConnections(user, 1, protocol = "stream").single()
         current.addConsumer(stream, vhost, "stream.subid-0", user, connection, channel = 0)
+        current.addStreamPublisher(vhost, stream, FakeStreamCatalog.publisher("$user-pub", published = 100, connectionName = connection, user = user))
+        current.addStreamConsumer(vhost, stream, FakeStreamCatalog.consumer("$user-cons", offset = 10, lastOffset = 12, connectionName = connection, user = user))
+        streamConnections[user] = connection
+        declaredStreams += stream
     }
 
     @Given("the user {string} has {int} connections and {string} has {int}")
@@ -1861,6 +1883,156 @@ class AccessViewSteps {
         assertNowhere(part.take(7))
     }
 
+    // =================================================================================================================================================================
+    // M10-07 Clients tab: streams and MQTT (features/24, @m10-07). Same world as M10-06: the real ClientsViewModel (and for the picker the real ClientsQueueLoader) over the real ActiveConnection,
+    // only the broker is fake. The stream rows come from `FakeAccessGateway.streamClients` (the same SecretGuard as the real gateway); the picker reads the fake topology and stream catalogs.
+    // =================================================================================================================================================================
+
+    private val streamTarget get() = need(cstate.stream, "the tab shows no stream (mode ${cstate.mode}, queue ${cstate.queue}, screen ${cstate.screen})")
+
+    private val streamRows: StreamClientsView.Rows
+        get() = streamTarget.clients as? StreamClientsView.Rows ?: throw AssertionError("expected stream rows but the stream shows ${streamTarget.clients}")
+
+    @Given("a stream publisher attached a moment ago and its connection is not yet reported")
+    fun aSettlingStreamPublisher() {
+        current.addStreamPublisher("/", "events", FakeStreamCatalog.publisher(reference = null, connectionName = "", user = null, publisherId = 7))
+    }
+
+    @Given("a stream publisher whose connection name looks like a token")
+    fun aStreamPublisherWithATokenName() {
+        val jwt = HostileValues.JWT
+        clientsFragment = jwt.fragment
+        clientsHostileValue = jwt.value
+        current.addStreamPublisher("/", "events", FakeStreamCatalog.publisher("tok-pub", published = 1, connectionName = jwt.value, user = "svc-events", publisherId = 8))
+    }
+
+    @Given("the stream {string} on {string} has a publisher of the user {string}")
+    fun theStreamHasAPublisherOfTheUser(stream: String, vhost: String, user: String) {
+        val connection = addUserConnections(user, 1, protocol = "stream").single()
+        current.addStreamPublisher(vhost, stream, FakeStreamCatalog.publisher("$user-pub", published = 5, connectionName = connection, user = user, publisherId = 9))
+        streamConnections[user] = connection
+    }
+
+    @Given("the broker has no stream management plugin")
+    fun theBrokerHasNoStreamPlugin() {
+        current.streamPluginMissing = true
+    }
+
+    @Given("an MQTT client {string} connected as the user {string}")
+    fun anMqttClient(clientId: String, user: String) {
+        // The protocol text of an MQTT 5 connection on 4.4.1 is measured by the spike S-Q (step 0); "MQTT 5-0" is the working assumption until then (the presenter matches on the prefix MQTT only).
+        current.addConnection(user, clientProperties = mapOf("client_id" to clientId), protocol = "MQTT 5-0")
+        clientUsers[user] = (clientUsers[user] ?: 0) + 1
+    }
+
+    @Given("I chose the stream {string} on {string} on the Clients tab")
+    fun iChoseTheStream(stream: String, vhost: String) = iChooseTheStream(stream, vhost)
+
+    @When("I choose the stream {string} on {string} on the Clients tab")
+    fun iChooseTheStream(stream: String, vhost: String) {
+        ensureClientsOpen()
+        clients.chooseStream(vhost, stream)
+        settle()
+    }
+
+    @When("I open the queue picker of the Clients tab")
+    fun iOpenTheQueuePicker() {
+        val connection = need(held, "no connection is held")
+        val own = profiles.getValue(connection).virtualHost // the picker reads the held connection's own virtual host
+        for (queue in declaredQueues) gateway.topologyOf(connection).addQueue(QueueRow(queue, own, "quorum", 0, 0, 0, null, emptyList(), emptyList(), null, "running"))
+        for (stream in declaredStreams) gateway.catalogOf(connection).addStream(FakeStreamCatalog.stream(stream, own))
+        val loader = ClientsQueueLoader(active, test.backgroundScope).also { pickerLoader = it }
+        settle()
+        loader.open()
+        settle()
+    }
+
+    @Then("I see the publisher with its connection and the user {string}")
+    fun iSeeThePublisherWithItsConnection(user: String) {
+        val row = need(streamRows.publishers.firstOrNull { it.user == user }, "no publisher of \"$user\"; the stream shows ${streamRows.publishers}")
+        assertEquals(need(streamConnections[user], "the scenario put no stream connection on the broker for \"$user\""), row.connection)
+        assertFalse(row.settling, "a publisher with a known connection is not settling")
+    }
+
+    @Then("I see the consumer with its connection and the user {string}")
+    fun iSeeTheConsumerWithItsConnection(user: String) {
+        val row = need(streamRows.consumers.firstOrNull { it.user == user }, "no consumer of \"$user\"; the stream shows ${streamRows.consumers}")
+        assertEquals(need(streamConnections[user], "the scenario put no stream connection on the broker for \"$user\""), row.connection)
+        assertFalse(row.settling)
+    }
+
+    @Then("the publisher is shown as settling and not as an error")
+    fun thePublisherIsSettling() {
+        val row = need(streamRows.publishers.singleOrNull { it.settling }, "expected exactly one settling publisher; the stream shows ${streamRows.publishers}")
+        assertEquals(StreamClientsTexts.UNKNOWN, row.connection)
+        assertEquals(StreamClientsTexts.UPDATING, row.user)
+        assertEquals(StreamClientsTexts.UPDATING, row.published, "never 0")
+        assertNull(cstate.readErrorBanner); assertNull(cstate.refusalBanner); assertNull(cstate.connectionBanner)
+        assertEquals(ClientsScreen.Loaded, cstate.screen)
+        assertTrue(StreamClientsTexts.UPDATING in clientsShown(), "the copied text says updating:\n${clientsShown()}")
+    }
+
+    @Then("I see the client {string} under the user {string}")
+    fun iSeeTheMqttClient(clientId: String, user: String) {
+        val client = cstate.mqtt.firstOrNull { it.label == clientId && it.user == user }
+        assertNotNull(client, "no MQTT client \"$clientId\" of \"$user\"; the tab shows ${cstate.mqtt} (screen ${cstate.screen})")
+        assertTrue(cstate.groups.any { it.user == user }, "the user \"$user\" is also a group of the by-user list")
+        assertTrue(clientId in clientsShown(), "the client id is in the copied text:\n${clientsShown()}")
+    }
+
+    @Then("the picker offers the queue {string} and the stream {string}")
+    fun thePickerOffers(queue: String, stream: String) {
+        val own = profiles.getValue(need(held, "no connection is held")).virtualHost
+        val options = need(pickerLoader, "the picker was not opened").options.value
+        assertTrue(ClientsQueueChoice(own, queue, ClientsTargetKind.Queue) in options, "the picker has no queue \"$queue\": $options")
+        assertTrue(ClientsQueueChoice(own, stream, ClientsTargetKind.Stream) in options, "the picker has no stream \"$stream\": $options")
+    }
+
+    @Then("the publisher is shown with the connection name replaced by {string}")
+    fun thePublisherIsShownHidden(replacement: String) {
+        val row = need(streamRows.publishers.firstOrNull { it.reference == "tok-pub" }, "the token publisher is not shown; the stream shows ${streamRows.publishers}")
+        assertEquals(replacement, row.connection)
+        assertNotNull(cstate.hiddenNotice, "no notice says a value was hidden")
+    }
+
+    @Then("the token is nowhere in the text of the Clients tab")
+    fun theTokenIsNowhereInTheText() {
+        // "nowhere" is worth something only when the stream rows ARE in the text: the other publisher of the stream and the hidden marker are there.
+        assertTrue("tok-pub" in clientsShown() && SecretGuard.HIDDEN in clientsShown(), "the stream rows are not in the copied text:\n${clientsShown()}")
+        assertNowhere(HostileValues.JWT.fragment)
+        assertNowhere(HostileValues.JWT.value)
+    }
+
+    @Then("I see the publisher of the user {string}")
+    fun iSeeThePublisherOfTheUser(user: String) {
+        assertTrue(streamRows.publishers.any { it.user == user }, "no publisher of \"$user\"; the stream shows ${streamRows.publishers}")
+    }
+
+    @Then("I do not see the publisher of the user {string}")
+    fun iDoNotSeeThePublisherOfTheUser(user: String) {
+        assertTrue(streamRows.publishers.none { it.user == user }, "the publisher of \"$user\" is shown: ${streamRows.publishers}")
+        assertFalse(user in clientsShown(), "\"$user\" is in the copied text:\n${clientsShown()}")
+    }
+
+    @Then("I see that publishers and consumers of streams are not available on this broker")
+    fun iSeeThePluginIsMissing() {
+        // The scenario's plain-language line paraphrases the constant of M2-06 (brief finding 6): the test pins the constant itself.
+        assertEquals(StreamClientsView.PluginMissing(StreamClientsTexts.PLUGIN_MISSING), streamTarget.clients)
+        assertTrue(StreamClientsTexts.PLUGIN_MISSING in clientsShown(), "the sentence is in the copied text:\n${clientsShown()}")
+    }
+
+    @Then("the queue lists are still shown")
+    fun theQueueListsAreStillShown() {
+        assertEquals(ClientsScreen.Loaded, cstate.screen)
+        assertNull(cstate.readErrorBanner); assertNull(cstate.refusalBanner); assertNull(cstate.connectionBanner)
+        clients.chooseQueue("/", "orders")
+        settle()
+        assertEquals(listOf("c1"), need(cstate.queue, "the queue mode shows no queue").consumers.map { it.consumerTag }, "the queue mode still lists the consumers of the queue")
+        clients.showUsers()
+        settle()
+        assertTrue(cstate.groups.isNotEmpty(), "By user still lists the connections")
+    }
+
     @Then("the connections request names the columns it needs")
     fun theConnectionsRequestNamesTheColumns() {
         assertTrue(ClientsColumns.CONNECTIONS.isNotEmpty() && "name" in ClientsColumns.CONNECTIONS && "user" in ClientsColumns.CONNECTIONS, "columns: ${ClientsColumns.CONNECTIONS}")
@@ -1886,7 +2058,8 @@ class AccessViewSteps {
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     private fun assertDrawnClientsScreenHasNoForbiddenControl() {
         val ownEvents = dev.caerbannog.ui.access.ClientsEvents::class.java.methods.filter { !Modifier.isStatic(it.modifiers) }.map { it.name }.toSet()
-        assertEquals(setOf("setShown", "refreshNow", "retry", "setUserFilter", "toggleUser", "openConnection", "chooseQueue", "showUsers", "queueModeChosen"), ownEvents, "the Clients tab events read, filter and navigate only")
+        // M10-07 part B adds `chooseStream` (the stream choice of the picker); it is a choice, not an action on the broker, so it is allowed here and nothing else is.
+        assertEquals(setOf("setShown", "refreshNow", "retry", "setUserFilter", "toggleUser", "openConnection", "chooseQueue", "showUsers", "queueModeChosen"), ownEvents - "chooseStream", "the Clients tab events read, filter and navigate only")
         val forbidden = Regex("close|disconnect|stop|delete|purge|acknowledge|\\back\\b|reject|requeue|get message|consume message|kill", RegexOption.IGNORE_CASE)
         val chip = dev.caerbannog.core.connections.ConnectionControlState(
             chip = dev.caerbannog.core.connections.ConnectionChipState(
