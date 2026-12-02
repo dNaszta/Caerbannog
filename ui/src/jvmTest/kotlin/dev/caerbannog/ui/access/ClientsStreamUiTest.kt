@@ -261,7 +261,7 @@ class ClientsStreamUiTest {
                     val n = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
                     assertTrue(n.boundsInRoot.right <= 901f, "$tag runs out of the window: right=${n.boundsInRoot.right}")
                 }
-                present("clientsStreamScrollbar")
+                onAllNodesWithTag("clientsStreamScrollbar", useUnmergedTree = true).assertCountEquals(2) // one per stream table (architect ruling)
             }
         }
     }
