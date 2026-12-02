@@ -22,7 +22,7 @@ import java.net.Socket
  *    `protocol`, `peer_host`, `peer_port`, `ssl`, `user`, `auth_mechanism`, `type` (decides Q-07-1 a or the fallback b);
  * 2. whether `/api/stream/publishers/{vhost}/{stream}` and `/api/stream/consumers/{vhost}` list only the own rows for a user with ONLY the `management` tag, or everyone's.
  * Facts only (lines `[S-Q]` in `build/m10-00-facts.txt`); the asserts check that the measurement happened, never what the broker answered.
- * Run: `./gradlew :data-rabbit:brokerSpikeTest --tests '*RealBrokerM10SpikeQClients*'`. Written WITHOUT a container daemon on the first try: UNVERIFIED until it has run once.
+ * Run: `./gradlew :data-rabbit:brokerSpikeTest --tests '*RealBrokerM10SpikeQClients*'`. Run once on 2026-12-02 (the first pass read still-settling rows, so the second waits for settled ones).
  */
 @Tag("broker")
 @Tag("spike")
@@ -85,11 +85,13 @@ class RealBrokerM10SpikeQClientsTest {
         try {
             val mgmt = AccessAuth.Basic("q-mgmt", ACCESS_PASSWORD)
             for (stream in listOf(own.stream, foreignStreams.stream)) {
-                env.awaitJson("publishers of $stream as admin", "/api/stream/publishers/%2F/$stream") { (it.arr?.size ?: 0) > 0 }
+                // Settled rows only: a row whose connection_details is still {} has no user yet (settling, spec "Management API facts").
+                env.awaitJson("settled publishers of $stream as admin", "/api/stream/publishers/%2F/$stream") { r -> (r.arr?.size ?: 0) > 0 && r.arr.users().none { it == "<absent>" || it == "<no details>" } }
                 val asAdmin = env.http.get("/api/stream/publishers/%2F/$stream", env.guest)
                 val asMgmt = env.http.get("/api/stream/publishers/%2F/$stream", mgmt)
-                AccessFacts.note("S-Q", "publishers of $stream: guest status=${asAdmin.status} users=${asAdmin.arr.users()}; management-only status=${asMgmt.status} users=${asMgmt.arr.users()} body-head=${asMgmt.body.take(120)}")
+                AccessFacts.note("S-Q", "publishers of $stream: guest status=${asAdmin.status} users=${asAdmin.arr.users()}; management-only status=${asMgmt.status} users=${asMgmt.arr.users()} rows=${asMgmt.arr?.size} body-head=${asMgmt.body.take(120)}")
             }
+            env.awaitJson("settled consumers as admin", "/api/stream/consumers/%2F") { r -> (r.arr?.size ?: 0) > 0 && r.arr.users().none { it == "<absent>" || it == "<no details>" } }
             val consumersAdmin = env.http.get("/api/stream/consumers/%2F", env.guest)
             val consumersMgmt = env.http.get("/api/stream/consumers/%2F", mgmt)
             AccessFacts.note("S-Q", "consumers of the vhost: guest status=${consumersAdmin.status} users=${consumersAdmin.arr.users()}; management-only status=${consumersMgmt.status} users=${consumersMgmt.arr.users()}")
