@@ -43,6 +43,9 @@ object SecretGuard {
     private val clientProperties: List<String> = listOf("product", "version", "platform", "connection_name")
     private val channelFields: List<String> = listOf("name", "user", "vhost", "node", "state")
     private val channelDetails: List<String> = listOf("name", "peer_host", "peer_port")
+    private val consumerFields: List<String> = listOf("consumer_tag", "active", "prefetch_count")
+    private val consumerQueue: List<String> = listOf("name", "vhost")
+    private val consumerChannel: List<String> = listOf("name", "number", "connection_name", "user")
 
     /** Hides [value] whole when it matches a shape or holds [heldSecret]; see the class comment. */
     fun redact(value: String, heldSecret: String? = null): GuardedText =
@@ -73,12 +76,19 @@ object SecretGuard {
     }
 
     /**
-     * M10-06 (COMPILE-ONLY STUB, built in step 3): a consumer record of `GET /api/consumers` reduced to the allow-list, one field at a time (brief "allow-list entries added one
-     * field at a time"): `consumer_tag`, `active`, `prefetch_count`, `queue.name`, `queue.vhost`, `channel_details.name`, `channel_details.number`,
-     * `channel_details.connection_name`, `channel_details.user`, flattened exactly like that. Every other field (`arguments`, `ack_required`, `exclusive`, `consumer_timeout`,
-     * `activity_status`, `channel_details.node`, `peer_host`, `peer_port`) is dropped; every kept text is scanned like in [guardChannel].
+     * A consumer record of `GET /api/consumers` reduced to the allow-list, one field at a time: `consumer_tag`, `active`, `prefetch_count`, `queue.name`, `queue.vhost`,
+     * `channel_details.name`, `channel_details.number`, `channel_details.connection_name`, `channel_details.user`, flattened exactly like that. Everything else
+     * (`arguments`, `ack_required`, `exclusive`, `consumer_timeout`, `activity_status`, the node and peer of the channel) is dropped; every kept text is scanned.
      */
-    fun guardConsumer(record: JsonObject, heldSecret: String? = null): GuardedRecord = GuardedRecord(emptyMap(), 0)
+    fun guardConsumer(record: JsonObject, heldSecret: String? = null): GuardedRecord {
+        val raw = linkedMapOf<String, String>()
+        for (field in consumerFields) scalar(record[field])?.let { raw[field] = it }
+        val queue = record["queue"] as? JsonObject
+        if (queue != null) for (field in consumerQueue) scalar(queue[field])?.let { raw["queue.$field"] = it }
+        val channel = record["channel_details"] as? JsonObject
+        if (channel != null) for (field in consumerChannel) scalar(channel[field])?.let { raw["channel_details.$field"] = it }
+        return guarded(raw, heldSecret)
+    }
 
     /** The text for a broker error: matched on the broker's `reason` (exact), never the input. Unmapped or null: [GENERIC_ERROR]. */
     fun brokerErrorText(brokerReason: String?): String = when (brokerReason) {
