@@ -27,6 +27,8 @@ class ClientsEventsAdapter(private val viewModel: ClientsViewModel, private val 
     override fun queueModeChosen() = queueLoader.open()
     override fun chooseQueue(vhost: String, queue: String) = viewModel.chooseQueue(vhost, queue)
 
+    override fun chooseStream(vhost: String, stream: String) = viewModel.chooseStream(vhost, stream)
+
     override fun showUsers() {
         viewModel.showUsers()
         queueLoader.stop()

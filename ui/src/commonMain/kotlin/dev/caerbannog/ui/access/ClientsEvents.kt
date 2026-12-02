@@ -1,5 +1,7 @@
 package dev.caerbannog.ui.access
 
+import dev.caerbannog.core.access.ClientsTargetKind
+
 /**
  * M10-06 part B contract (test developer; compile-only stubs, behaviour in step 3): events out of the Clients tab. Asynchronous in the view model; read the result from the state.
  * There is no method that closes a connection, reads a queue message or changes anything on the broker, on purpose (`ClientsTabUiTest` and the scenario "No control closes a connection
@@ -24,6 +26,9 @@ interface ClientsEvents {
     /** A queue was chosen in the picker of the "One queue or stream" mode. */
     fun chooseQueue(vhost: String, queue: String)
 
+    /** M10-07 part B: a STREAM was chosen in the picker (the host calls `ClientsViewModel.chooseStream`). The only new event; nothing closes, gets, consumes, acknowledges or purges. */
+    fun chooseStream(vhost: String, stream: String)
+
     /** The "By user" mode was chosen. */
     fun showUsers()
 
@@ -47,10 +52,15 @@ object NoClientsEvents : ClientsEvents {
 
     override fun chooseQueue(vhost: String, queue: String) = Unit
 
+    override fun chooseStream(vhost: String, stream: String) = Unit
+
     override fun showUsers() = Unit
 
     override fun queueModeChosen() = Unit
 }
 
-/** One queue the picker of the Clients tab offers (the host fills the list from the topology it already reads; the Clients view model does not list queues). */
-data class ClientsQueueOption(val vhost: String, val name: String)
+/**
+ * One queue or stream the picker of the Clients tab offers (the host fills the list from what the Clients queue loader read; the Clients view model does not list them). M10-07 part B: [kind]
+ * says queue or stream (a stream entry also carries the tag `clientsOptionStream:<vhost>:<name>` and the stream icon); the default Queue keeps every call site.
+ */
+data class ClientsQueueOption(val vhost: String, val name: String, val kind: ClientsTargetKind = ClientsTargetKind.Queue)

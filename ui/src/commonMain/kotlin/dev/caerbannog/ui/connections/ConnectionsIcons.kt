@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.History
@@ -151,6 +152,7 @@ internal enum class AppIcon(val mockupName: String) {
     Queue("queue"),
     Lightbulb("lightbulb"),
     FolderOff("folder_off"),
+    Extension("extension"),
 }
 
 private fun AppIcon.vector(): ImageVector = when (this) {
@@ -216,6 +218,7 @@ private fun AppIcon.vector(): ImageVector = when (this) {
     AppIcon.Queue -> Icons.Outlined.Queue
     AppIcon.Lightbulb -> Icons.Outlined.Lightbulb
     AppIcon.FolderOff -> Icons.Outlined.FolderOff
+    AppIcon.Extension -> Icons.Outlined.Extension
 }
 
 /** `.ms.sm` in the mockup. */

@@ -184,11 +184,44 @@ Feature: Access view, part 4: who produces and consumes, by user
     Then I see the client "sensor-7" under the user "svc-iot"
 
   @fake-broker @m10-07
+  Scenario: The picker offers streams next to queues
+    When I open the queue picker of the Clients tab
+    Then the picker offers the queue "orders" and the stream "events"
+
+  @security @fake-broker @m10-07
+  Scenario: A stream connection name that looks like a secret is hidden
+    Given a stream publisher whose connection name looks like a token
+    When I choose the stream "events" on "/" on the Clients tab
+    Then the publisher is shown with the connection name replaced by "hidden"
+    And the token is nowhere in the text of the Clients tab
+
+  @fake-broker @m10-07
+  Scenario: The user filter also narrows the stream rows
+    Given the stream "events" on "/" has a publisher of the user "svc-other"
+    And I chose the stream "events" on "/" on the Clients tab
+    When I filter the Clients tab by the user "svc-events"
+    Then I see the publisher of the user "svc-events"
+    And I do not see the publisher of the user "svc-other"
+
+  @fake-broker @m10-07
   Scenario: The stream plugin is missing
     Given the broker has no stream management plugin
     When I choose the stream "events" on "/" on the Clients tab
     Then I see that publishers and consumers of streams are not available on this broker
     And the queue lists are still shown
+
+  @security @safety @fake-broker @m10-07
+  Scenario: The stream panel draws no control that changes anything
+    When I choose the stream "events" on "/" on the Clients tab
+    Then there is no control to close a connection or a channel
+    And there is no control to get, consume, acknowledge or purge a queue message
+
+  @security @safety @fake-broker @m10-07
+  Scenario: The MQTT section draws no control that changes anything
+    Given an MQTT client "sensor-7" connected as the user "svc-iot"
+    When I open the Clients tab of the Access view
+    Then there is no control to close a connection or a channel
+    And there is no control to get, consume, acknowledge or purge a queue message
 
   @gate-M10 @broker @m10-09
   Scenario: A real broker's clients are listed by user and nothing leaks

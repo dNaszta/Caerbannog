@@ -48,6 +48,8 @@ data class ClientConnection(
     val version: String? = null,
     val platform: String? = null,
     val connectionName: String? = null,
+    /** M10-07 (Q-07-1 a): `client_properties.client_id` of an MQTT connection (protocol starts with MQTT), guarded; null for every other protocol and when the broker sends none. */
+    val clientId: String? = null,
 )
 
 /** One consumer of `GET /api/consumers` (S-F). [channel] is `channel_details.number` as text, [connection] is `channel_details.connection_name` (`ip:port -> ip:port`). A stream consumer is in this list too (`consumer_tag` `stream.subid-N`). */

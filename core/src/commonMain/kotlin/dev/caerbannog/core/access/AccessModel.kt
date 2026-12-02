@@ -57,6 +57,23 @@ interface AccessGateway {
      * a message endpoint (`/get`), never the bindings of a name pattern.
      */
     suspend fun queuePublishers(vhost: String, queue: String): AccessResult<QueuePublishers>
+
+    /**
+     * M10-07 (test developer, contract; the behaviour behind it is built in step 3): the publishers and consumers of ONE stream, read through the EXISTING `ManagementStreamCatalog`
+     * (`GET /api/stream/publishers/{vhost}/{stream}` and `GET /api/stream/consumers/{vhost}`, GET only, no new endpoint, never the stream protocol), and passed through
+     * `SecretGuard.redactAll(..., heldSecret)` for every text of a row (`connectionName`, `user`, `reference`, consumer `name`). [StreamClientsRead.Rows.hidden] counts the replaced values.
+     * `CatalogResult.PluginMissing` is [StreamClientsRead.PluginMissing] (a Loaded value, NOT a failure: the queue lists stay usable); the other catalog failures map like the other calls
+     * (NotAuthorised, Unreachable, Unexpected). A known 3.x broker is [AccessResult.NotOffered] and nothing is sent.
+     */
+    suspend fun streamClients(vhost: String, stream: String): AccessResult<StreamClientsRead>
+}
+
+/** M10-07: what [AccessGateway.streamClients] holds. Rows keep the broker's order. A row with no `connection_details` yet is a SETTLING row (see `isSettling`), never an error. */
+sealed interface StreamClientsRead {
+    data class Rows(val publishers: List<dev.caerbannog.core.streams.PublisherRow>, val consumers: List<dev.caerbannog.core.streams.ConsumerRow>, val hidden: Int = 0) : StreamClientsRead
+
+    /** `rabbitmq_stream_management` is not enabled (404 on the top-level path). */
+    data object PluginMissing : StreamClientsRead
 }
 
 /** M10-05: whether the plugin `rabbitmq_auth_backend_oauth2` is loaded on the broker. A typed value, not a Boolean. It says nothing about whether the broker USES it (S-C: that cannot be detected). */
@@ -136,4 +153,6 @@ object UnavailableAccessGateway : AccessGateway {
     override suspend fun consumers(): AccessResult<ConsumerList> = AccessResult.NotOffered
 
     override suspend fun queuePublishers(vhost: String, queue: String): AccessResult<QueuePublishers> = AccessResult.NotOffered
+
+    override suspend fun streamClients(vhost: String, stream: String): AccessResult<StreamClientsRead> = AccessResult.NotOffered
 }

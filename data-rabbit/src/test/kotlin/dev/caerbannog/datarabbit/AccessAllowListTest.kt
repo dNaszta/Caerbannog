@@ -59,4 +59,17 @@ class AccessAllowListTest {
             }
         }
     }
+
+    // M10-07 (test developer): the per-stream publisher and consumer paths are read by the ACCESS gateway (through ManagementStreamCatalog), exactly like the lists above. They must not be added
+    // to the migration executor's or the shovel's allow-list, whatever the method.
+    @Test
+    fun `the per-stream publisher and consumer paths are on neither the executor nor the shovel allow-list, whatever the method`() {
+        val paths = listOf("/api/stream/publishers/%2F/events", "/api/stream/consumers/%2F", "/api/stream/consumers/%2F/events", "/api/stream/publishers/%2F")
+        for (method in listOf("GET", "PUT", "POST", "DELETE")) {
+            for (path in paths) {
+                assertFalse(ExecutorPathAllowList.isAllowed(method, path), "$method $path must stay refused for the executor")
+                assertFalse(ShovelPathAllowList.isAllowed(method, path), "$method $path must stay refused for the shovel gateway")
+            }
+        }
+    }
 }

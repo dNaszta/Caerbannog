@@ -43,7 +43,6 @@ import dev.caerbannog.ui.appframe.AppDestination
 import dev.caerbannog.ui.appframe.LocalNavigationFeatures
 import dev.caerbannog.ui.appframe.NavigationFeaturesInfo
 import dev.caerbannog.ui.access.AccessScreen
-import dev.caerbannog.ui.access.ClientsQueueOption
 import dev.caerbannog.ui.connections.ConnectionsScreen
 import dev.caerbannog.ui.migrations.MigrationsScreen
 import dev.caerbannog.ui.mqtt.PublishMqttDialog
@@ -341,7 +340,7 @@ internal fun AccessWindowContent(composition: AppComposition, control: Connectio
     val signIn by composition.signIn.state.collectAsState()
     val clients by composition.clients.state.collectAsState()
     val queueChoices by composition.clientsQueueLoader.options.collectAsState()
-    val clientsQueues = remember(queueChoices) { queueChoices.map { ClientsQueueOption(it.vhost, it.name) } }
+    val clientsQueues = remember(queueChoices) { clientsQueueOptions(queueChoices) }
     val updatedAt by composition.accessTarget.updatedAtMillis.collectAsState()
     val now = rememberNowMillis()
     LaunchedEffect(access.leaveNotice) {

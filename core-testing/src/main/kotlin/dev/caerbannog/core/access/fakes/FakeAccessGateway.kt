@@ -14,6 +14,9 @@ import dev.caerbannog.core.access.PatternCell
 import dev.caerbannog.core.access.PatternReading
 import dev.caerbannog.core.access.PermissionRow
 import dev.caerbannog.core.access.SecretGuard
+import dev.caerbannog.core.access.StreamClientsRead
+import dev.caerbannog.core.streams.ConsumerRow
+import dev.caerbannog.core.streams.PublisherRow
 import dev.caerbannog.core.access.TopicPermissionRow
 import dev.caerbannog.core.access.UserNames
 import dev.caerbannog.core.access.UserPermissions
@@ -48,6 +51,11 @@ import java.util.concurrent.atomic.AtomicReference
  * [HostileValues]) and then pass the SAME `SecretGuard` allow-list as the real gateway, so what a test sees is what leaves the real gateway. Publishers of a queue: the queue
  * lists its exchanges, an exchange lists the users publishing to it ONLY when [detailedRates] is true (the default rates mode lists none, S-G). Requests are recorded as
  * "connections:<page>", "consumers" and "queue-publishers:<vhost>/<queue>". The fake has no call that could change a broker or read a queue message.
+ *
+ * M10-07: `streamClients(vhost, stream)` answers the rows a test put there ([setStreamClients], [addStreamPublisher], [addStreamConsumer]; a row built with an EMPTY connection name is a
+ * settling row, exactly what the broker sends for a client that has just attached), every text of a row passes the SAME `SecretGuard.redactAll` with [heldSecret] as the real gateway
+ * (hidden count in the result), [streamPluginMissing] answers [StreamClientsRead.PluginMissing] (a Loaded value, as the real gateway: a 404 on the top-level path), and
+ * [streamClientsFailure] answers any other result. Recorded as "stream-clients:<vhost>/<stream>". [streamEndpointsFilterByUser] (default true, measured by spike S-Q) makes a `management`-only user see the rows of its own user only. MQTT clients are plain connections: `addConnection(user, protocol = "MQTT 5-0", clientProperties = mapOf("client_id" to ...))`.
  */
 class FakeAccessGateway : AccessGateway {
     @Volatile var user: String = "svc-orders"
@@ -146,6 +154,17 @@ class FakeAccessGateway : AccessGateway {
         val userProvidedName: String? = null,
     )
 
+    /** M10-07: the stream endpoints answer 404 on the top-level path (no `rabbitmq_stream_management`). */
+    @Volatile var streamPluginMissing: Boolean = false
+
+    /** M10-07: when set, `streamClients` answers this (for example `NotAuthorised`, `Unexpected("HTTP 500")`). */
+    @Volatile var streamClientsFailure: AccessResult<StreamClientsRead>? = null
+
+    /** M10-07 (spike S-Q: the stream endpoints filter by user name): true makes a `management`-only user see only rows whose user is its own. A row with no user is always visible. */
+    @Volatile var streamEndpointsFilterByUser: Boolean = true
+
+    private val streamRows = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Pair<List<PublisherRow>, List<ConsumerRow>>>()
+
     private class Cons(val queue: String, val vhost: String, val tag: String, val user: String, val connection: String, val channel: Int, val active: Boolean, val prefetch: Int)
 
     private val conns: MutableList<Conn> = Collections.synchronizedList(ArrayList())
@@ -178,6 +197,21 @@ class FakeAccessGateway : AccessGateway {
     /** A consumer of [queue] on a channel of a connection of [user]; [connection] is the broker name of that connection. */
     fun addConsumer(queue: String, vhost: String = "/", tag: String, user: String, connection: String, channel: Int = 1, active: Boolean = true, prefetch: Int = 0) {
         consumersOf += Cons(queue, vhost, tag, user, connection, channel, active, prefetch)
+    }
+
+    /** M10-07: replaces the publishers and consumers of [stream] on [vhost]. Build rows with `FakeStreamCatalog.publisher(...)` and `FakeStreamCatalog.consumer(...)`; an empty `connectionName` is a settling row. */
+    fun setStreamClients(vhost: String, stream: String, publishers: List<PublisherRow>, consumers: List<ConsumerRow>) {
+        streamRows[vhost to stream] = publishers to consumers
+    }
+
+    fun addStreamPublisher(vhost: String, stream: String, row: PublisherRow) {
+        val (p, c) = streamRows[vhost to stream] ?: (emptyList<PublisherRow>() to emptyList())
+        streamRows[vhost to stream] = (p + row) to c
+    }
+
+    fun addStreamConsumer(vhost: String, stream: String, row: ConsumerRow) {
+        val (p, c) = streamRows[vhost to stream] ?: (emptyList<PublisherRow>() to emptyList())
+        streamRows[vhost to stream] = p to (c + row)
     }
 
     /** The exchange [exchange] is bound to the queue [queue]: the queue lists it as an incoming exchange. */
@@ -258,6 +292,22 @@ class FakeAccessGateway : AccessGateway {
         return AccessResult.Loaded(if (rows.isEmpty()) QueuePublishers.PublishersUnknown else QueuePublishers.Told(rows))
     }
 
+    override suspend fun streamClients(vhost: String, stream: String): AccessResult<StreamClientsRead> {
+        enter("stream-clients", record = "stream-clients:$vhost/$stream")
+        common()?.let { return it }
+        streamClientsFailure?.let { return it }
+        if (streamPluginMissing) return AccessResult.Loaded(StreamClientsRead.PluginMissing)
+        val (publishers, consumers) = streamRows[vhost to stream] ?: (emptyList<PublisherRow>() to emptyList())
+        val own = streamEndpointsFilterByUser && "monitoring" !in tags && "administrator" !in tags
+        fun visible(rowUser: String?): Boolean = !own || rowUser == null || rowUser == user
+        var hidden = 0
+        fun text(raw: String): String = SecretGuard.redact(raw, heldSecret).also { if (it.hidden) hidden++ }.text
+        fun textOrNull(raw: String?): String? = raw?.let(::text)
+        val shownPublishers = publishers.filter { visible(it.user) }.map { it.copy(connectionName = text(it.connectionName), user = textOrNull(it.user), reference = textOrNull(it.reference)) }
+        val shownConsumers = consumers.filter { visible(it.user) }.map { it.copy(connectionName = text(it.connectionName), user = textOrNull(it.user), name = textOrNull(it.name)) }
+        return AccessResult.Loaded(StreamClientsRead.Rows(shownPublishers, shownConsumers, hidden))
+    }
+
     private fun connectionRecord(c: Conn): JsonObject {
         val peerHost = "10.0.4.${c.name.substringBefore(':').substringAfterLast('.').filter { it.isDigit() }.ifEmpty { "1" }}"
         val client = buildMap<String, kotlinx.serialization.json.JsonElement> {
@@ -282,6 +332,7 @@ class FakeAccessGateway : AccessGateway {
         protocol = f["protocol"], state = f["state"], channels = f["channels"]?.toIntOrNull() ?: 0, tls = f["ssl"] == "true", authMechanism = f["auth_mechanism"],
         connectedAtMillis = f["connected_at"]?.toLongOrNull(), product = f["client_properties.product"], version = f["client_properties.version"], platform = f["client_properties.platform"],
         connectionName = f["client_properties.connection_name"] ?: f["user_provided_name"],
+        clientId = f["client_properties.client_id"],
     )
 
     private fun consumerRecord(c: Cons): JsonObject = JsonObject(

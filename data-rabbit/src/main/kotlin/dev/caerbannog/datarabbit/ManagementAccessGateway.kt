@@ -3,6 +3,7 @@ package dev.caerbannog.datarabbit
 import dev.caerbannog.core.access.AccessGateway
 import dev.caerbannog.core.access.AccessResult
 import dev.caerbannog.core.access.ClientConnection
+import dev.caerbannog.core.access.StreamClientsRead
 import dev.caerbannog.core.access.ClientsColumns
 import dev.caerbannog.core.access.ClientsLimits
 import dev.caerbannog.core.access.ConnectionPage
@@ -20,6 +21,9 @@ import dev.caerbannog.core.access.UserNames
 import dev.caerbannog.core.access.UserPermissions
 import dev.caerbannog.core.access.WhoAmI
 import dev.caerbannog.core.connections.isMigrationSourceOnly
+import dev.caerbannog.core.streams.CatalogResult
+import dev.caerbannog.core.streams.ConsumerRow
+import dev.caerbannog.core.streams.PublisherRow
 import dev.caerbannog.core.json.UntrustedJson
 import dev.caerbannog.core.json.parseUntrustedJson
 import kotlinx.serialization.json.JsonArray
@@ -39,6 +43,9 @@ internal class ManagementAccessGateway(
     private val brokerVersion: String?,
     private val heldSecret: () -> String? = { null },
 ) : AccessGateway {
+    // One read-only catalog over the same held connection, for the stream calls (M10-07).
+    private val catalog = ManagementStreamCatalog(http, requests)
+
     override suspend fun whoAmI(): AccessResult<WhoAmI> = read(requests.whoami(), ::parseWhoAmI)
 
     override suspend fun virtualHosts(): AccessResult<List<String>> = read(requests.vhosts(), ::parseVirtualHosts)
@@ -109,6 +116,43 @@ internal class ManagementAccessGateway(
                 else QueuePublishers.Told(rows.values.toList(), cut = exchanges.size > ClientsLimits.MAX_PUBLISHER_EXCHANGES),
             )
         }
+
+    /**
+     * M10-07: the publishers and consumers of one stream through the EXISTING [ManagementStreamCatalog] (`GET /api/stream/publishers/{vhost}/{stream}`, `GET /api/stream/consumers/{vhost}`,
+     * the plugin probe only after a 404; GET only, never the stream protocol). The catalog parsers pre-date the guard, so every text of a row passes [SecretGuard.redactAll] here with the
+     * held password, and the count of replaced values travels in the result. A 404 on both paths with the plugin absent is [StreamClientsRead.PluginMissing], a Loaded value: the queue lists stay
+     * usable. No broker body is put in a failure (the catalog drops it before this point). A known 3.x broker is asked nothing.
+     */
+    override suspend fun streamClients(vhost: String, stream: String): AccessResult<StreamClientsRead> {
+        if (isMigrationSourceOnly(brokerVersion)) return AccessResult.NotOffered
+        val publishers = when (val answer = catalog.publishers(vhost, stream)) {
+            is CatalogResult.Success -> answer.value
+            is CatalogResult.Failure -> return answer.asAccess()
+        }
+        val consumers = when (val answer = catalog.consumers(vhost, stream)) {
+            is CatalogResult.Success -> answer.value
+            is CatalogResult.Failure -> return answer.asAccess()
+        }
+        return AccessResult.Loaded(guardStreamRows(publishers, consumers, heldSecret()))
+    }
+
+    private fun CatalogResult.Failure.asAccess(): AccessResult<StreamClientsRead> = when (this) {
+        CatalogResult.PluginMissing -> AccessResult.Loaded(StreamClientsRead.PluginMissing)
+        CatalogResult.NotAuthorised -> AccessResult.NotAuthorised
+        CatalogResult.NotFound -> AccessResult.NotFound
+        CatalogResult.Unreachable -> AccessResult.Unreachable
+        CatalogResult.BadPaging, CatalogResult.Unexpected -> AccessResult.Unexpected(NOT_UNDERSTOOD)
+    }
+
+    // Each text is guarded on its own; the hidden count is summed here. A null text is not a value and is not counted.
+    private fun guardStreamRows(publishers: List<PublisherRow>, consumers: List<ConsumerRow>, secret: String?): StreamClientsRead.Rows {
+        var hidden = 0
+        fun guarded(text: String): String = SecretGuard.redact(text, secret).also { if (it.hidden) hidden++ }.text
+        fun guardedOrNull(text: String?): String? = text?.let(::guarded)
+        val shownPublishers = publishers.map { it.copy(connectionName = guarded(it.connectionName), user = guardedOrNull(it.user), reference = guardedOrNull(it.reference)) }
+        val shownConsumers = consumers.map { it.copy(connectionName = guarded(it.connectionName), user = guardedOrNull(it.user), name = guardedOrNull(it.name)) }
+        return StreamClientsRead.Rows(shownPublishers, shownConsumers, hidden)
+    }
 
     /** Continues with the value of a loaded result and passes every other answer on unchanged: a `when` over the sealed type, so no branch can throw. */
     private suspend fun <T, R> AccessResult<T>.andThen(next: suspend (T) -> AccessResult<R>): AccessResult<R> = when (this) {
@@ -266,6 +310,7 @@ internal class ManagementAccessGateway(
             platform = f["client_properties.platform"],
             // The user-provided name is the stand-in when the client sent no connection_name (S-N); both are scanned.
             connectionName = f["client_properties.connection_name"] ?: f["user_provided_name"],
+            clientId = f["client_properties.client_id"],
         )
     }
 

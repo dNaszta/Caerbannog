@@ -18,6 +18,8 @@ Out: any tool for part 3 beyond the sign-in method in the summary; any write too
 - Unit: schema tests, the bound tests, the hostile-value test for every tool.
 
 ## Design notes
+M10-07 inputs (architect, 2026-12-02): `caerbannog_list_clients` returns the stream publishers and consumers of its `stream` input through `AccessGateway.streamClients(vhost, stream)` (already guarded with the held password; `StreamClientsRead.Rows`, `PluginMissing`, and a `NotFound` as "stream gone"; settling rows flagged, never 0), and the MQTT clients through its by-user output (connection records with protocol `MQTT`, `client_id` allow-listed for MQTT only, measured by S-Q: the only client property of an MQTT connection). For a management-only user the stream endpoints list the caller's own rows only (S-Q), so the tool carries the same "own connections only" note as the tab. No new redaction code in the server; `caerbannog_list_mqtt_clients` of M6 stays unguarded until `M10-07c`.
+
 `mcp-server` depends on `core` and the `data-rabbit` gateway already used by the other tools; the guard and the matcher live in `core`, so the server adds no redaction code of its own. Same registration style as `caerbannog_list_shovels` and `caerbannog_list_mqtt_clients`.
 
 ## UX
