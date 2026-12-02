@@ -99,6 +99,32 @@ class ClientsViewModelStreamGoneTest {
         }
     }
 
+    @Test
+    fun `a late NotFound of a stream that is no longer chosen is dropped, and choosing another stream clears gone`() = runTest {
+        val s = ClientsHarness(this)
+        s.world()
+        s.access.setStreamClients(vhost, "other", publishers = listOf(FakeStreamCatalog.publisher("x", published = 1, connectionName = conn, user = "svc-orders")), consumers = emptyList())
+        s.open()
+        s.access.streamClientsFailure = AccessResult.NotFound
+        s.vm.chooseStream(vhost, stream)
+        s.settle()
+        assertIs<StreamClientsView.Gone>(s.clients())
+        s.access.streamClientsFailure = null
+        s.vm.chooseStream(vhost, "other")
+        s.settle()
+        assertIs<StreamClientsView.Rows>(s.clients(), "a new target starts clean, not gone: ${s.state.stream}")
+        val gate = s.access.holdNext("stream-clients")
+        s.vm.chooseStream(vhost, stream)
+        s.settle()
+        s.access.streamClientsFailure = AccessResult.NotFound
+        s.vm.chooseStream(vhost, "other")
+        s.access.streamClientsFailure = null
+        gate.release()
+        s.settle()
+        assertEquals("other", s.state.stream?.name)
+        assertTrue(s.clients() !is StreamClientsView.Gone, "the late answer of the older choice must not mark the new one gone: ${s.state.stream}")
+    }
+
     // ---------------------------------------------------------------- the Empty screen
 
     @Test
