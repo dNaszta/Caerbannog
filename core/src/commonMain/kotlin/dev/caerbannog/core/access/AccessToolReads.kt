@@ -220,7 +220,7 @@ class AccessToolReads(private val access: AccessGateway, private val matcher: Ac
      * no administrator tag: [AccessToolTexts.ONLY_ADMINISTRATOR], no call; else `permissionsOf(target)`; a token administrator asking about ANOTHER user reads it; `NotFound`: [AccessToolTexts.NO_SUCH_USER]). [user] null is the connection user. Input longer than [AccessLimits.MAX_NAME] is [AccessToolResult.BadInput].
      */
     suspend fun summary(user: String?, includePermissions: Boolean): AccessToolResult<AccessSummary> {
-        if (user != null && user.length > AccessLimits.MAX_NAME) return AccessToolResult.BadInput(tooLong("user"))
+        validateSummary(user)?.let { return AccessToolResult.BadInput(it) }
         val who = readIdentity { return it }
         val vhosts = when (val answer = access.virtualHosts()) {
             is AccessResult.Loaded -> answer.value
@@ -269,17 +269,9 @@ class AccessToolReads(private val access: AccessGateway, private val matcher: Ac
 
     /** Validates first (action, lengths, name rules: [AccessToolResult.BadInput], no call at all), then `whoAmI()`, then the same permission read as the summary, then [AccessMatcher.check]. */
     suspend fun check(request: CheckRequest): AccessToolResult<CheckResult> {
-        val action = when (request.action) {
-            "publish" -> AccessAction.PublishToExchange
-            "read" -> AccessAction.ReadFromQueue
-            "configure" -> AccessAction.Configure
-            else -> return AccessToolResult.BadInput(AccessToolTexts.unknownAction(request.action?.let { SecretGuard.redact(it).text.take(AccessToolLimits.MAX_PROFILE_ECHO) }))
-        }
+        validateCheck(request)?.let { return AccessToolResult.BadInput(it) }
+        val action = actionOf(request.action) ?: return AccessToolResult.BadInput(AccessToolTexts.unknownAction(request.action))
         val name = request.name.orEmpty()
-        if (name.isEmpty() && action != AccessAction.PublishToExchange) return AccessToolResult.BadInput("A name is needed for '${request.action}'.")
-        for ((label, value) in listOf("name" to name, "routingKey" to request.routingKey, "vhost" to request.vhost, "user" to request.user)) {
-            if (value != null && value.length > AccessLimits.MAX_NAME) return AccessToolResult.BadInput(tooLong(label))
-        }
         val who = readIdentity { return it }
         val target = request.user?.takeIf { it.isNotEmpty() } ?: who.name
         val permissions = when (val read = readPermissions(who, target)) {
@@ -298,12 +290,9 @@ class AccessToolReads(private val access: AccessGateway, private val matcher: Ac
 
     /** By user: `whoAmI()`, [readConnections], `consumers()`. Queue: `whoAmI()`, `consumers()`, `queuePublishers()`. Stream: `whoAmI()`, `streamClients()`. Queue and stream together is [AccessToolResult.BadInput]. */
     suspend fun clients(request: ClientsRequest): AccessToolResult<ClientsContent> {
+        validateClients(request)?.let { return AccessToolResult.BadInput(it) }
         val queue = request.queue?.takeIf { it.isNotEmpty() }
         val stream = request.stream?.takeIf { it.isNotEmpty() }
-        if (queue != null && stream != null) return AccessToolResult.BadInput(AccessToolTexts.QUEUE_AND_STREAM)
-        val longest = listOf("user" to request.user, "queue" to queue, "stream" to stream, "vhost" to request.vhost.takeIf { queue != null || stream != null })
-        longest.firstOrNull { (_, value) -> value != null && value.length > AccessLimits.MAX_NAME }?.let { return AccessToolResult.BadInput(tooLong(it.first)) }
-
         val limit = AccessToolLimits.clampLimit(request.limit)
         val filter = request.user.orEmpty()
         val who = readIdentity { return it }
@@ -313,6 +302,35 @@ class AccessToolReads(private val access: AccessGateway, private val matcher: Ac
             stream != null -> streamClients(request.vhost, stream, filter, limit, own)
             else -> byUser(filter, limit, own)
         }
+    }
+
+    /** The input rules, pure, so a caller can reject bad input before it opens any connection ([summary], [check] and [clients] apply them again first thing). Null: fine. */
+    companion object {
+        fun validateSummary(user: String?): String? = tooLongField(listOf("user" to user))
+
+        fun validateCheck(request: CheckRequest): String? {
+            val action = actionOf(request.action)
+                ?: return AccessToolTexts.unknownAction(request.action?.let { SecretGuard.redact(it).text.take(AccessToolLimits.MAX_PROFILE_ECHO) })
+            if (request.name.isNullOrEmpty() && action != AccessAction.PublishToExchange) return "A name is needed for '${request.action}'."
+            return tooLongField(listOf("name" to request.name, "routingKey" to request.routingKey, "vhost" to request.vhost, "user" to request.user))
+        }
+
+        fun validateClients(request: ClientsRequest): String? {
+            val queue = request.queue?.takeIf { it.isNotEmpty() }
+            val stream = request.stream?.takeIf { it.isNotEmpty() }
+            if (queue != null && stream != null) return AccessToolTexts.QUEUE_AND_STREAM
+            return tooLongField(listOf("user" to request.user, "queue" to queue, "stream" to stream, "vhost" to request.vhost.takeIf { queue != null || stream != null }))
+        }
+
+        private fun actionOf(asked: String?): AccessAction? = when (asked) {
+            "publish" -> AccessAction.PublishToExchange
+            "read" -> AccessAction.ReadFromQueue
+            "configure" -> AccessAction.Configure
+            else -> null
+        }
+
+        private fun tooLongField(fields: List<Pair<String, String?>>): String? =
+            fields.firstOrNull { (_, value) -> value != null && value.length > AccessLimits.MAX_NAME }?.let { "'${it.first}' is longer than ${AccessLimits.MAX_NAME} characters." }
     }
 
     // ---- shared pieces ------------------------------------------------------------------------------------------------------------------------------------
@@ -372,8 +390,6 @@ class AccessToolReads(private val access: AccessGateway, private val matcher: Ac
 
     // The match is made on the real name; only what is echoed goes through the guard (shape scan: the server holds no password).
     private fun guardHit(hit: Hit): Hit = hit.copy(checked = SecretGuard.redact(hit.checked).text, exchange = hit.exchange?.let { SecretGuard.redact(it).text })
-
-    private fun tooLong(field: String): String = "'$field' is longer than ${AccessLimits.MAX_NAME} characters."
 
     // ---- clients ------------------------------------------------------------------------------------------------------------------------------------------
 
