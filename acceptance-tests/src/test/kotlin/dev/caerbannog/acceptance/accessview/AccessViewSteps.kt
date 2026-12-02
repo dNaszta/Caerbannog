@@ -357,7 +357,7 @@ class AccessViewSteps {
 
     private fun assertOnlyReads() {
         val gatewayMethods = AccessGateway::class.java.methods.map { it.name }.toSet()
-        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins", "connections", "channels", "consumers", "queuePublishers"), gatewayMethods, "the access gateway has reads only; a new method needs a decision")
+        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins", "connections", "consumers", "queuePublishers"), gatewayMethods, "the access gateway has reads only; a new method needs a decision")
         val allowed = setOf("getState", "getUpdatedAtMillis", "setShown", "refreshNow", "retry", "noticeShown", "close")
         val own = AccessViewModel::class.java.methods.filter { !Modifier.isStatic(it.modifiers) && it.declaringClass == AccessViewModel::class.java }.map { it.name }
         assertTrue(own.all { it in allowed }, "unexpected public methods on the Access view model: ${own.filter { it !in allowed }}")
@@ -946,7 +946,7 @@ class AccessViewSteps {
     @Then("every request sent to the broker was a GET")
     fun everyRequestWasAGet() {
         val gatewayMethods = AccessGateway::class.java.methods.map { it.name }.toSet()
-        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins", "connections", "channels", "consumers", "queuePublishers"), gatewayMethods, "the gateway has reads only")
+        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins", "connections", "consumers", "queuePublishers"), gatewayMethods, "the gateway has reads only")
         val allowed = Regex("whoami|vhosts|users|permissions:.+")
         val sent = current.requests.toList()
         assertTrue(sent.any { it.startsWith("permissions:") }, "the scenario must have read permissions: $sent")
@@ -1153,7 +1153,7 @@ class AccessViewSteps {
     @Then("no message was published and no queue was read")
     fun noMessageWasPublishedAndNoQueueWasRead() {
         val gatewayMethods = AccessGateway::class.java.methods.map { it.name }.toSet()
-        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins", "connections", "channels", "consumers", "queuePublishers"), gatewayMethods, "the gateway has reads of the Access view only")
+        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins", "connections", "consumers", "queuePublishers"), gatewayMethods, "the gateway has reads of the Access view only")
         assertEquals(requestsAtCheck, current.requests.size, "Check sent a request: ${current.requests.toList().drop(requestsAtCheck)}")
     }
 
@@ -1869,7 +1869,7 @@ class AccessViewSteps {
         val allowed = setOf("name", "user", "vhost", "node", "state", "protocol", "peer_host", "peer_port", "connected_at", "channels", "auth_mechanism", "ssl", "user_provided_name", "client_properties")
         assertTrue(allowed.containsAll(ClientsColumns.CONNECTIONS), "a column outside the allow-list: ${ClientsColumns.CONNECTIONS - allowed}")
         // client_properties is asked for only because product, version, platform and connection_name live inside it.
-        assertTrue(ClientsColumns.CHANNELS.none { it == "client_properties" } && ClientsColumns.CONSUMERS.none { it == "client_properties" })
+        assertTrue(ClientsColumns.CONSUMERS.none { it == "client_properties" })
     }
 
     @Then("there is no control to get, consume, acknowledge or purge a queue message")

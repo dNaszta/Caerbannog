@@ -33,8 +33,8 @@ import java.net.ConnectException
 import java.util.Collections
 
 /**
- * M10-06 part A step 2 (test developer), no network: `connections(page)`, `channels(page)`, `consumers()` and `queuePublishers()` of the access gateway on the answers CAPTURED by the spike M10-00
- * (fixtures `s-d-connections-A-sub-and-client-id`, `s-e-channels-A`, `s-f-consumers-A`, `s-g-queue-A/B`, `s-g-exchange-A/B`, `s-n-connections-secret-shaped-names`, `s-o-*`).
+ * M10-06 part A step 2 (test developer), no network: `connections(page)`, `consumers()` and `queuePublishers()` of the access gateway on the answers CAPTURED by the spike M10-00
+ * (fixtures `s-d-connections-A-sub-and-client-id`, `s-f-consumers-A`, `s-g-queue-A/B`, `s-g-exchange-A/B`, `s-n-connections-secret-shaped-names`, `s-o-*`).
  * Hand-written, and said so where it is used: the envelope around a captured plain list, the 2,300-style bulk lists, the error bodies, and the JWT that replaces the placeholder `<JWT>` of the
  * S-N capture (the capture stores the shape as text, the real shape is what the guard must catch). Red until the four calls are built (today stubs that answer Unreachable and send nothing).
  *
@@ -119,19 +119,11 @@ class ManagementAccessGatewayClientsTest {
         assertTrue(allowed.containsAll(ClientsColumns.CONNECTIONS), "a column outside the allow-list: ${ClientsColumns.CONNECTIONS - allowed}")
         assertTrue(ClientsColumns.CONNECTIONS.containsAll(listOf("name", "user", "vhost")))
         assertFalse(ClientsColumns.CONNECTIONS.any { it in setOf("recv_oct", "send_oct", "garbage_collection", "peer_cert_subject", "peer_cert_issuer", "client_properties_all", "channel_max", "frame_max") })
-        assertTrue(ClientsColumns.CHANNELS.none { it in setOf("message_stats", "garbage_collection", "user_who_performed_action") })
         assertTrue(ClientsColumns.CONSUMERS.none { it in setOf("arguments", "ack_required", "exclusive", "consumer_timeout", "activity_status") })
     }
 
     @Test
-    fun `the channel list and the consumer list ask for their own columns, the consumer list without any paging parameter`() {
-        val rig = Rig()
-        withGateway({ envelope(emptyList()) }, rig) { it.channels(2) }
-        val channels = rig.only()
-        assertEquals("/api/channels", channels.path)
-        assertEquals("2", channels.query["page"])
-        assertEquals("500", channels.query["page_size"])
-        assertEquals(ClientsColumns.CHANNELS, channels.query["columns"]?.split(","))
+    fun `the consumer list asks for its own columns and sends no paging parameter`() {
         val rig2 = Rig()
         consumers(ok("[]"), rig2)
         val c = rig2.only()
@@ -304,21 +296,6 @@ class ManagementAccessGatewayClientsTest {
         }
     }
 
-    // ---------------------------------------------------------------- channels
-
-    @Test
-    fun `the captured channel list reads user, name and the connection a channel belongs to, which is not a client name`() {
-        val page = withGateway({ envelope(body("s-e-channels-A").jsonArray.toList()) }) { it.channels(1) }.value()
-        assertEquals(14, page.items.size)
-        val first = page.items.first()
-        assertEquals("192.168.65.1:27085 -> 172.17.0.3:5672 (1)", first.name)
-        assertEquals("t-mon", first.user)
-        assertEquals("192.168.65.1:27085 -> 172.17.0.3:5672", first.connection)
-        assertEquals("192.168.65.1:27085", first.peer)
-        assertEquals("running", first.state)
-        assertEquals(2, page.items.count { it.user == "i-admin" })
-    }
-
     // ---------------------------------------------------------------- publishers: queue, then exchange (S-G)
 
     private val queueB = body("s-g-queue-B").toString()
@@ -358,6 +335,45 @@ class ManagementAccessGatewayClientsTest {
         assertEquals(AccessResult.Loaded(QueuePublishers.Told(listOf(PublishesTo("a", "x", "q"), PublishesTo("b", "x", "q")))), result)
     }
 
+    private fun queueWith(vararg exchanges: String) =
+        """{"name":"q","incoming":[${exchanges.joinToString(",") { """{"exchange":{"name":"$it","vhost":"/"}}""" }}]}"""
+
+    private fun exchangeOf(user: String) = """{"name":"x","incoming":[{"channel_details":{"user":"$user","name":"c1"}}]}"""
+
+    @Test
+    fun `an empty incoming makes no exchange request and is could not be told`() {
+        val rig = Rig()
+        val result = withGateway({ ok(queueWith()) }, rig) { it.queuePublishers("/", "q") }
+        assertEquals(AccessResult.Loaded(QueuePublishers.PublishersUnknown), result)
+        assertEquals(listOf("GET /api/queues/%2F/q"), rig.seen.map { "${it.method} ${it.path}" })
+    }
+
+    @Test
+    fun `21 exchanges in incoming read 20 and the result says it was cut`() {
+        val rig = Rig()
+        val names = (1..21).map { "x$it" }
+        val result = withGateway({ path -> if (path.startsWith("/api/queues/")) ok(queueWith(*names.toTypedArray())) else ok(exchangeOf("u")) }, rig) { it.queuePublishers("/", "q") }
+        val told = assertInstanceOf(QueuePublishers.Told::class.java, result.value())
+        assertEquals(ClientsLimits.MAX_PUBLISHER_EXCHANGES, 20)
+        assertEquals(names.take(20), told.rows.map { it.exchange }, "the first 20 in the broker's order")
+        assertTrue(told.cut)
+        assertEquals(20, rig.seen.count { it.path.startsWith("/api/exchanges/") }, "the 21st exchange is not requested")
+        assertFalse(rig.seen.any { it.path.endsWith("/x21") })
+        val exact = withGateway({ path -> if (path.startsWith("/api/queues/")) ok(queueWith(*names.take(20).toTypedArray())) else ok(exchangeOf("u")) }) { it.queuePublishers("/", "q") }
+        assertFalse((exact.value() as QueuePublishers.Told).cut, "exactly 20 is not a cut")
+    }
+
+    @Test
+    fun `the default exchange with an empty name is skipped and never put in a URL`() {
+        val rig = Rig()
+        val result = withGateway({ path -> if (path.startsWith("/api/queues/")) ok(queueWith("", "orders-in")) else ok(exchangeOf("svc")) }, rig) { it.queuePublishers("/", "q") }
+        assertEquals(AccessResult.Loaded(QueuePublishers.Told(listOf(PublishesTo("svc", "orders-in", "q")))), result)
+        assertEquals(listOf("/api/queues/%2F/q", "/api/exchanges/%2F/orders-in"), rig.seen.map { it.path }, "no request for the default exchange, whose URL would be /api/exchanges/%2F/")
+        val only = Rig()
+        assertEquals(AccessResult.Loaded(QueuePublishers.PublishersUnknown), withGateway({ ok(queueWith("")) }, only) { it.queuePublishers("/", "q") })
+        assertEquals(1, only.seen.size)
+    }
+
     @Test
     fun `the virtual host and the names are one encoded path segment each, a name with a slash or a space cannot add a segment`() {
         val rig = Rig()
@@ -385,7 +401,7 @@ class ManagementAccessGatewayClientsTest {
     fun `no call ever sends anything but a GET, and never a queue message path`() {
         val rig = Rig()
         withGateway({ path -> if (path.startsWith("/api/queues/")) ok(queueB) else if (path.startsWith("/api/exchanges/")) ok(exchangeB) else envelope(emptyList()) }, rig) { g ->
-            g.connections(1); g.channels(1); g.consumers(); g.queuePublishers("/", "q.tadmin")
+            g.connections(1); g.consumers(); g.queuePublishers("/", "q.tadmin")
         }
         assertTrue(rig.seen.isNotEmpty())
         assertTrue(rig.seen.all { it.method == "GET" }, "methods: ${rig.seen.map { it.method }}")
@@ -403,18 +419,16 @@ class ManagementAccessGatewayClientsTest {
         assertEquals(AccessResult.Unexpected("HTTP 400"), connections(Reply(400, "bad page_size")))
         assertEquals(AccessResult.NoManagementTag, consumers(noTag))
         assertEquals(AccessResult.Unexpected("HTTP 503"), consumers(Reply(503, "x")))
-        assertEquals(AccessResult.NoManagementTag, withGateway({ noTag }) { it.channels(1) })
         assertEquals(AccessResult.NoManagementTag, withGateway({ noTag }) { it.queuePublishers("/", "q") })
     }
 
     @Test
-    fun `a broker that does not answer is Unreachable for all four calls`() {
+    fun `a broker that does not answer is Unreachable for all three calls`() {
         val engine = MockEngine { throw ConnectException("refused") }
         ManagementHttp(HttpClient(engine), "svc", "pw").use { http ->
             val g = ManagementAccessGateway(http, ManagementRequests.forProfile(tlsProfile), "4.4.1") { null }
             runBlocking {
                 assertEquals(AccessResult.Unreachable, g.connections(1))
-                assertEquals(AccessResult.Unreachable, g.channels(1))
                 assertEquals(AccessResult.Unreachable, g.consumers())
                 assertEquals(AccessResult.Unreachable, g.queuePublishers("/", "q"))
             }
@@ -422,11 +436,10 @@ class ManagementAccessGatewayClientsTest {
     }
 
     @Test
-    fun `a known 3x broker is never asked, by any of the four calls`() {
+    fun `a known 3x broker is never asked, by any of the three calls`() {
         val rig = Rig()
         withGateway({ ok("[]") }, rig, version = "3.13.7") { g ->
             assertEquals(AccessResult.NotOffered, g.connections(1))
-            assertEquals(AccessResult.NotOffered, g.channels(1))
             assertEquals(AccessResult.NotOffered, g.consumers())
             assertEquals(AccessResult.NotOffered, g.queuePublishers("/", "q"))
         }

@@ -19,6 +19,7 @@ object ClientsTexts {
     const val PUBLISHERS_INDIRECT_NOTE: String =
         "The broker does not list who publishes to a queue. These users publish to an exchange that routes to the queue. A user is shown only when the broker reports a channel publishing to that exchange."
     const val SHARED_NAME_NOTICE: String = "The broker's user name may be shared by several people (for example every token without the user claim is \"unknown\")."
+    const val PUBLISHERS_CUT: String = "Only the first 20 exchanges of the queue were read, so more publishers may exist."
     const val READ_ERROR: String = "The connections could not be read."
 
     /** "2,300 connections in total", "1 connection in total". */
@@ -107,7 +108,7 @@ sealed interface PublishersView {
     data object Loading : PublishersView
 
     /** [note] is [ClientsTexts.PUBLISHERS_INDIRECT_NOTE]: the rows are users of an exchange that routes to the queue, never direct publishers. */
-    data class Told(val rows: List<PublisherRowView>, val note: String) : PublishersView
+    data class Told(val rows: List<PublisherRowView>, val note: String, val cutNote: String? = null) : PublishersView
 
     /** [text] is [ClientsTexts.PUBLISHERS_UNKNOWN]. Also what a refused or failed read of the publishers says: never a banner, never a guess. */
     data class Unknown(val text: String) : PublishersView
@@ -174,7 +175,7 @@ data class ClientsState(
             for (c in q.consumers) add("${c.consumerTag} ${c.user} ${c.connection} ${c.channel} ${c.status}")
             when (val p = q.publishers) {
                 PublishersView.Loading -> Unit
-                is PublishersView.Told -> { add(p.note); p.rows.forEach { add("${it.user} ${it.exchange} ${it.routesTo}") } }
+                is PublishersView.Told -> { add(p.note); add(p.cutNote); p.rows.forEach { add("${it.user} ${it.exchange} ${it.routesTo}") } }
                 is PublishersView.Unknown -> add(p.text)
             }
         }

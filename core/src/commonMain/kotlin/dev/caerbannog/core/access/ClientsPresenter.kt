@@ -23,6 +23,6 @@ object ClientsPresenter {
     /** "Java client 5.20 (Linux)": product, then version, then (platform); only the parts that exist; [ClientsTexts.UNKNOWN_CLIENT] without a product. */
     fun clientText(connection: ClientConnection): String = TODO("M10-06 step 3")
 
-    /** The publishers of a queue: [QueuePublishers.Told] becomes rows with the indirect note, [QueuePublishers.PublishersUnknown] the unknown text. The user filter applies to the rows. */
+    /** The publishers of a queue: [QueuePublishers.Told] becomes rows with the indirect note, [QueuePublishers.PublishersUnknown] the unknown text. The user filter applies to the rows. A [QueuePublishers.Told.cut] adds [ClientsTexts.PUBLISHERS_CUT] as `cutNote`. */
     fun publishers(answer: QueuePublishers, userFilter: String): PublishersView = TODO("M10-06 step 3")
 }

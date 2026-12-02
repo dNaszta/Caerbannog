@@ -2,7 +2,6 @@ package dev.caerbannog.datarabbit
 
 import dev.caerbannog.core.access.AccessGateway
 import dev.caerbannog.core.access.AccessResult
-import dev.caerbannog.core.access.ChannelPage
 import dev.caerbannog.core.access.ConnectionPage
 import dev.caerbannog.core.access.ConsumerList
 import dev.caerbannog.core.access.QueuePublishers
@@ -69,8 +68,6 @@ internal class ManagementAccessGateway(
 
     // M10-06 (test developer, COMPILE-ONLY STUBS: they send nothing and answer Unreachable until step 3 builds them; the tests in ManagementAccessGatewayClientsTest are red on this).
     override suspend fun connections(page: Int): AccessResult<ConnectionPage> = AccessResult.Unreachable
-
-    override suspend fun channels(page: Int): AccessResult<ChannelPage> = AccessResult.Unreachable
 
     override suspend fun consumers(): AccessResult<ConsumerList> = AccessResult.Unreachable
 

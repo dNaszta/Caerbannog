@@ -230,9 +230,6 @@ internal class GuardedAccessGateway(
     override suspend fun connections(page: Int): dev.caerbannog.core.access.AccessResult<dev.caerbannog.core.access.ConnectionPage> =
         if (isCurrent()) inner.connections(page) else dev.caerbannog.core.access.AccessResult.Unreachable
 
-    override suspend fun channels(page: Int): dev.caerbannog.core.access.AccessResult<dev.caerbannog.core.access.ChannelPage> =
-        if (isCurrent()) inner.channels(page) else dev.caerbannog.core.access.AccessResult.Unreachable
-
     override suspend fun consumers(): dev.caerbannog.core.access.AccessResult<dev.caerbannog.core.access.ConsumerList> =
         if (isCurrent()) inner.consumers() else dev.caerbannog.core.access.AccessResult.Unreachable
 

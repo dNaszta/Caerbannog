@@ -17,7 +17,7 @@ class ClientsStateDisplayTextTest {
         screen = ClientsScreen.Loaded, message = "msg-x", detail = "detail-x", readOnlyNote = "ro-x", userFilter = "filter-x",
         groups = listOf(UserGroupView("g-user", 1, 2, 3, true, listOf(ConnectionRowView(connection, "label-x", "client-x", listOf(DetailLine("dl-x", "dv-x")))))),
         totalLine = "total-x", readingLine = "reading-x", sharedNameNotice = "shared-x", visibilityNotice = "vis-x", hiddenNotice = "hidden-x", consumersCutNotice = "cut-x",
-        queue = QueueView("q-vhost", "q-name", listOf(ConsumerRowView("tag-x", "cu-user", "cu-conn", "cu-chan", true, "status-x")), PublishersView.Told(listOf(PublisherRowView("pu-user", "pu-x", "pu-q")), "note-x")),
+        queue = QueueView("q-vhost", "q-name", listOf(ConsumerRowView("tag-x", "cu-user", "cu-conn", "cu-chan", true, "status-x")), PublishersView.Told(listOf(PublisherRowView("pu-user", "pu-x", "pu-q")), "note-x", "pubcut-x")),
         action = "action-x", stale = true, connectionBanner = "conn-x", refusalBanner = "refusal-x", readErrorBanner = "readerr-x", notEncrypted = "notenc-x",
     )
 
@@ -26,7 +26,7 @@ class ClientsStateDisplayTextTest {
         val shown = full.toDisplayText()
         val expected = listOf(
             "msg-x", "detail-x", "ro-x", "vis-x", "shared-x", "total-x", "reading-x", "hidden-x", "g-user", "label-x", "client-x", "n-name", "peer-x", "node-x", "proto-x", "state-x", "v-host", "auth-x",
-            "prod-x", "ver-x", "plat-x", "cname-x", "dl-x", "dv-x", "q-vhost", "q-name", "tag-x", "cu-user", "cu-conn", "cu-chan", "status-x", "note-x", "pu-user", "pu-x", "pu-q", "cut-x",
+            "prod-x", "ver-x", "plat-x", "cname-x", "dl-x", "dv-x", "q-vhost", "q-name", "tag-x", "cu-user", "cu-conn", "cu-chan", "status-x", "note-x", "pubcut-x", "pu-user", "pu-x", "pu-q", "cut-x",
             "action-x", "conn-x", "refusal-x", "readerr-x", "notenc-x",
         )
         for (text in expected) assertTrue(shown.contains(text), "\"$text\" is not in the display text:\n$shown")

@@ -42,9 +42,6 @@ interface AccessGateway {
      */
     suspend fun connections(page: Int): AccessResult<ConnectionPage>
 
-    /** M10-06: one page of `GET /api/channels` ([ClientsColumns.CHANNELS], same paging and rules as [connections]), through `SecretGuard.guardChannel`. */
-    suspend fun channels(page: Int): AccessResult<ChannelPage>
-
     /**
      * M10-06: `GET /api/consumers?columns=...` ([ClientsColumns.CONSUMERS]). The broker ignores paging here (S-O): ONE call, the plain array is bounded on arrival to
      * [ClientsLimits.MAX_CONSUMERS] and [ConsumerList.cut] says so. Through `SecretGuard.guardConsumer`.
@@ -54,6 +51,8 @@ interface AccessGateway {
     /**
      * M10-06: who publishes to one queue, as far as the broker tells (S-G, AQ10). GET `/api/queues/{vhost}/{queue}` (its `incoming` lists exchanges, never users)
      * and, for each exchange listed there, GET `/api/exchanges/{vhost}/{exchange}` (`incoming[].channel_details.user`, filled only with `management.rates_mode = detailed`).
+     * An empty `incoming` is [QueuePublishers.PublishersUnknown] with no exchange request; the default exchange (empty name) is skipped, its name never goes in a URL; at most
+     * [ClientsLimits.MAX_PUBLISHER_EXCHANGES] exchanges are read ([QueuePublishers.Told.cut] says when more were listed).
      * [QueuePublishers.Told] only when at least one such user was read; otherwise [QueuePublishers.PublishersUnknown]. Never a publisher guessed from a name, never
      * a message endpoint (`/get`), never the bindings of a name pattern.
      */
@@ -133,8 +132,6 @@ object UnavailableAccessGateway : AccessGateway {
     override suspend fun plugins(): AccessResult<OAuthPlugin> = AccessResult.NotOffered
 
     override suspend fun connections(page: Int): AccessResult<ConnectionPage> = AccessResult.NotOffered
-
-    override suspend fun channels(page: Int): AccessResult<ChannelPage> = AccessResult.NotOffered
 
     override suspend fun consumers(): AccessResult<ConsumerList> = AccessResult.NotOffered
 

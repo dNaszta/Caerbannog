@@ -2,8 +2,6 @@ package dev.caerbannog.core.access.fakes
 
 import dev.caerbannog.core.access.AccessGateway
 import dev.caerbannog.core.access.AccessResult
-import dev.caerbannog.core.access.ChannelPage
-import dev.caerbannog.core.access.ClientChannel
 import dev.caerbannog.core.access.ClientConnection
 import dev.caerbannog.core.access.ClientsLimits
 import dev.caerbannog.core.access.ConnectionPage
@@ -43,13 +41,13 @@ import java.util.concurrent.atomic.AtomicReference
  * [SecretGuard] (so a name that looks like a token comes out as the hidden marker). The fake keeps no hash and no tag of any user: there is nothing to leak.
  * Requests are recorded as "whoami", "vhosts", "users" and "permissions:<user>" (the real gateway does two GETs for that last one).
  *
- * M10-06 (measured by the spike M10-00, S-D to S-H, S-N, S-O): `connections(page)` and `channels(page)` page like the broker (pages of at most
+ * M10-06 (measured by the spike M10-00, S-D to S-H, S-N, S-O): `connections(page)` pages like the broker (pages of at most
  * [ClientsLimits.PAGE_SIZE], `total_count` the whole list, a page past the last one is [AccessResult.Unexpected]), `consumers()` ignores paging (one answer, bounded to
  * [ClientsLimits.MAX_CONSUMERS] with `cut`), a `management` user sees only the connections, channels and consumers of its own user NAME (shared names share visibility), a
  * `monitoring` or `administrator` user sees all. Records are built as the broker returns them (every client property, noise fields included, hostile values on demand, see
  * [HostileValues]) and then pass the SAME `SecretGuard` allow-list as the real gateway, so what a test sees is what leaves the real gateway. Publishers of a queue: the queue
  * lists its exchanges, an exchange lists the users publishing to it ONLY when [detailedRates] is true (the default rates mode lists none, S-G). Requests are recorded as
- * "connections:<page>", "channels:<page>", "consumers" and "queue-publishers:<vhost>/<queue>". The fake has no call that could change a broker or read a queue message.
+ * "connections:<page>", "consumers" and "queue-publishers:<vhost>/<queue>". The fake has no call that could change a broker or read a queue message.
  */
 class FakeAccessGateway : AccessGateway {
     @Volatile var user: String = "svc-orders"
@@ -142,18 +140,16 @@ class FakeAccessGateway : AccessGateway {
     )
 
     private class Cons(val queue: String, val vhost: String, val tag: String, val user: String, val connection: String, val channel: Int, val active: Boolean, val prefetch: Int)
-    private class Chan(val user: String, val connection: String, val number: Int)
 
     private val conns: MutableList<Conn> = Collections.synchronizedList(ArrayList())
     private val consumersOf: MutableList<Cons> = Collections.synchronizedList(ArrayList())
-    private val chans: MutableList<Chan> = Collections.synchronizedList(ArrayList())
     private val bindings: MutableList<Triple<String, String, String>> = Collections.synchronizedList(ArrayList()) // vhost, exchange, queue
     private val publishing: MutableList<Triple<String, String, String>> = Collections.synchronizedList(ArrayList()) // vhost, exchange, user
     private var nextPort = 40_000
 
     /** The broker has no connection, channel, consumer, binding or publisher any more (a test that needs an empty or a differently filled broker). */
     fun clearClients() {
-        conns.clear(); consumersOf.clear(); chans.clear(); bindings.clear(); publishing.clear()
+        conns.clear(); consumersOf.clear(); bindings.clear(); publishing.clear()
     }
 
     /** A connection as the broker lists it; its `name` is the `ip:port -> ip:port` text unless given. Returns that name. */
@@ -171,11 +167,6 @@ class FakeAccessGateway : AccessGateway {
     /** A consumer of [queue] on a channel of a connection of [user]; [connection] is the broker name of that connection. */
     fun addConsumer(queue: String, vhost: String = "/", tag: String, user: String, connection: String, channel: Int = 1, active: Boolean = true, prefetch: Int = 0) {
         consumersOf += Cons(queue, vhost, tag, user, connection, channel, active, prefetch)
-    }
-
-    /** A channel of [user] on [connection] (the `ip:port -> ip:port` name of the connection). */
-    fun addChannel(user: String, connection: String, number: Int = 1) {
-        chans += Chan(user, connection, number)
     }
 
     /** The exchange [exchange] is bound to the queue [queue]: the queue lists it as an incoming exchange. */
@@ -212,21 +203,6 @@ class FakeAccessGateway : AccessGateway {
             connectionOf(guarded.fields)
         }
         return AccessResult.Loaded(ConnectionPage(items, page, pageCount, visible.size, hidden))
-    }
-
-    override suspend fun channels(page: Int): AccessResult<ChannelPage> {
-        enter("channels", record = "channels:$page")
-        common()?.let { return it }
-        val visible = synchronized(chans) { chans.filter { sees(it.user) } }
-        val (range, pageCount) = pageOf(visible.size, page) ?: return AccessResult.Unexpected("HTTP 400")
-        var hidden = 0
-        val items = visible.slice(range).map { c ->
-            val guarded = SecretGuard.guardChannel(channelRecord(c), heldSecret)
-            hidden += guarded.hidden
-            val f = guarded.fields
-            ClientChannel(f["user"].orEmpty(), f["name"].orEmpty(), f["vhost"], f["node"], f["state"], f["connection_details.name"], f["connection_details.peer_host"]?.let { h -> "$h:${f["connection_details.peer_port"]}" })
-        }
-        return AccessResult.Loaded(ChannelPage(items, page, pageCount, visible.size, hidden))
     }
 
     override suspend fun consumers(): AccessResult<ConsumerList> {
@@ -284,14 +260,6 @@ class FakeAccessGateway : AccessGateway {
         protocol = f["protocol"], state = f["state"], channels = f["channels"]?.toIntOrNull() ?: 0, tls = f["ssl"] == "true", authMechanism = f["auth_mechanism"],
         connectedAtMillis = f["connected_at"]?.toLongOrNull(), product = f["client_properties.product"], version = f["client_properties.version"], platform = f["client_properties.platform"],
         connectionName = f["client_properties.connection_name"] ?: f["user_provided_name"],
-    )
-
-    private fun channelRecord(c: Chan): JsonObject = JsonObject(
-        mapOf(
-            "name" to JsonPrimitive("${c.connection} (${c.number})"), "user" to JsonPrimitive(c.user), "vhost" to JsonPrimitive("/"), "node" to JsonPrimitive("rabbit@node-1"),
-            "state" to JsonPrimitive("running"), "prefetch_count" to JsonPrimitive(0),
-            "connection_details" to JsonObject(mapOf("name" to JsonPrimitive(c.connection), "peer_host" to JsonPrimitive("10.0.4.1"), "peer_port" to JsonPrimitive(40_000))),
-        ),
     )
 
     private fun consumerRecord(c: Cons): JsonObject = JsonObject(

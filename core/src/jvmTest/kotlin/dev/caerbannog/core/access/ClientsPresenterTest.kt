@@ -124,4 +124,11 @@ class ClientsPresenterTest {
         val narrowed = ClientsPresenter.publishers(QueuePublishers.Told(listOf(PublishesTo("svc-orders", "x", "q"), PublishesTo("svc-billing", "x", "q"))), "bill") as PublishersView.Told
         assertEquals(listOf("svc-billing"), narrowed.rows.map { it.user })
     }
+
+    @Test
+    fun `a cut list of publishers carries the cut note, an uncut one none`() {
+        val rows = listOf(PublishesTo("a", "x", "q"))
+        assertEquals(ClientsTexts.PUBLISHERS_CUT, (ClientsPresenter.publishers(QueuePublishers.Told(rows, cut = true), "") as PublishersView.Told).cutNote)
+        assertEquals(null, (ClientsPresenter.publishers(QueuePublishers.Told(rows), "") as PublishersView.Told).cutNote)
+    }
 }
