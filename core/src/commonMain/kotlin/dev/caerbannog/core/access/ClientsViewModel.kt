@@ -41,6 +41,9 @@ class ClientsViewModel(
     private var link: LinkState = active.state.value
     private var source: StreamSource? = active.source
     private var shown = false
+
+    // Until the tab is shown for the first time nothing is read, so the state stays the initial one (not connected) instead of promising a load that has not started.
+    private var everShown = false
     private var closed = false
 
     private var read: Read? = null
@@ -95,6 +98,8 @@ class ClientsViewModel(
         if (closed || this.shown == shown) return@onScope
         this.shown = shown
         if (shown) {
+            everShown = true
+            render()
             if (canRun()) source?.let(loop::loadNow)
         } else {
             stopReading()
@@ -341,6 +346,7 @@ class ClientsViewModel(
         val current = link
         val data = read
         return when {
+            !everShown -> ClientsScreen.NotConnected
             current is LinkState.Failed -> if (data != null) loadedOrEmpty(data) else ClientsScreen.Failed(current.reason)
             current is LinkState.Disconnected || !offered() -> ClientsScreen.NotConnected
             current is LinkState.Connecting || source == null -> ClientsScreen.Connecting
