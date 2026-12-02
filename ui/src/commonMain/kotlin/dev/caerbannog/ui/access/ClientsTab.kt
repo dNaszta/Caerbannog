@@ -51,10 +51,12 @@ import androidx.compose.ui.unit.dp
 import dev.caerbannog.core.access.ClientsMode
 import dev.caerbannog.core.access.ClientsScreen
 import dev.caerbannog.core.access.ClientsState
+import dev.caerbannog.core.access.ClientsTargetKind
 import dev.caerbannog.core.access.ClientsTexts
 import dev.caerbannog.core.access.ConnectedAge
 import dev.caerbannog.core.access.ConnectionRowView
 import dev.caerbannog.core.access.ConsumerRowView
+import dev.caerbannog.core.access.MqttClientView
 import dev.caerbannog.core.access.PublisherRowView
 import dev.caerbannog.core.access.PublishersView
 import dev.caerbannog.core.access.QueueView
@@ -168,13 +170,16 @@ private fun QueuePickerChip(selected: Boolean, queues: List<ClientsQueueOption>,
             queues.forEach { option ->
                 DropdownMenuItem(
                     text = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (option.kind == ClientsTargetKind.Stream) {
+                                Box(Modifier.testTag("clientsOptionStream:${option.vhost}:${option.name}")) { ConnectionIcon(AppIcon.Stream, SmallIconSize) }
+                            }
                             Text(option.vhost, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(option.name, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
                         }
                     },
                     onClick = {
-                        events.chooseQueue(option.vhost, option.name)
+                        if (option.kind == ClientsTargetKind.Stream) events.chooseStream(option.vhost, option.name) else events.chooseQueue(option.vhost, option.name)
                         open = false
                     },
                     modifier = Modifier.testTag("clientsQueueOption:${option.vhost}:${option.name}"),
@@ -201,14 +206,19 @@ private fun ColumnScope.Lists(state: ClientsState, events: ClientsEvents, nowMil
     val queue = state.queue
     // Selection makes every cell copyable as displayed (mockup: "Cells are copyable as displayed").
     SelectionContainer(Modifier.weight(1f)) {
-        if (state.mode == ClientsMode.Queue && queue != null) QueueList(queue) else UserList(state.groups, events, nowMillis)
+        val stream = state.stream
+        when {
+            state.mode == ClientsMode.Queue && stream != null -> StreamPanel(stream)
+            state.mode == ClientsMode.Queue && queue != null -> QueueList(queue)
+            else -> UserList(state.groups, state.mqtt, events, nowMillis)
+        }
     }
 }
 
 // ---------------------------------------------------------------------------------------------- by user
 
 @Composable
-private fun UserList(groups: List<UserGroupView>, events: ClientsEvents, nowMillis: Long) {
+private fun UserList(groups: List<UserGroupView>, mqtt: List<MqttClientView>, events: ClientsEvents, nowMillis: Long) {
     val listState = rememberLazyListState()
     // One horizontal scroll state for every connection row: the table of a group moves as one (mockup: tables scroll sideways inside their frame).
     val sideways = rememberScrollState()
@@ -217,6 +227,8 @@ private fun UserList(groups: List<UserGroupView>, events: ClientsEvents, nowMill
         Row(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.weight(1f).fillMaxHeight().testTag("clientsUserList"), state = listState) {
                 groups.forEachIndexed { index, group -> userItems(group, userKey(group, index), events, nowMillis, sideways) }
+                // M10-07: the MQTT clients, a second view of connections listed above, below the users.
+                if (mqtt.isNotEmpty()) item(key = "mqtt") { MqttSection(mqtt) }
             }
             VerticalScrollbar(rememberScrollbarAdapter(listState), Modifier.fillMaxHeight().testTag("clientsScrollbar"))
         }
@@ -287,7 +299,7 @@ private fun UserRow(group: UserGroupView, key: String, events: ClientsEvents) {
 
 /** Fixed columns grow with the font scale, so a big font does not break words inside a cell. */
 @Composable
-private fun scaled(width: Dp): Dp = width * LocalDensity.current.fontScale
+internal fun scaled(width: Dp): Dp = width * LocalDensity.current.fontScale
 
 private class ColumnSpec(val label: String, val width: Dp)
 

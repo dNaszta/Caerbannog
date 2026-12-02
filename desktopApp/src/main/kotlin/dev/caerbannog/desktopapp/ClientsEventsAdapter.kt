@@ -27,8 +27,7 @@ class ClientsEventsAdapter(private val viewModel: ClientsViewModel, private val 
     override fun queueModeChosen() = queueLoader.open()
     override fun chooseQueue(vhost: String, queue: String) = viewModel.chooseQueue(vhost, queue)
 
-    // COMPILE-ONLY STUB (M10-07 part B step 2): step 3 calls viewModel.chooseStream(vhost, stream).
-    override fun chooseStream(vhost: String, stream: String) = Unit
+    override fun chooseStream(vhost: String, stream: String) = viewModel.chooseStream(vhost, stream)
 
     override fun showUsers() {
         viewModel.showUsers()
