@@ -126,7 +126,7 @@ class AppComposition(
     val access: AccessViewModel,
     /** The Permissions tab's state holder (M10-03), a sibling of [access] on the same screen. */
     val permissions: PermissionsViewModel,
-    /** What the control refreshes and ages on the Access screen: both tabs. */
+    /** What the control refreshes and ages on the Access screen: all four tabs. */
     internal val accessTarget: RefreshTarget,
     /** The match preview form's state holder (M10-04), under the Permissions tab's tables; it asks the pure matcher and sends nothing. */
     val matchPreview: MatchPreviewViewModel,
@@ -164,6 +164,7 @@ class AppComposition(
             access.close()
             permissions.close()
             signIn.close()
+            clients.close()
             control.close()
             streamListScope.cancel()
         } finally {
@@ -262,8 +263,8 @@ fun createAppComposition(
         context = viewModel.state.map(::accessContext).stateIn(streamListScope, SharingStarted.Eagerly, accessContext(viewModel.state.value)),
     )
     val accessTarget = AccessRefreshTarget(
-        access, permissions, signIn,
-        combine(access.updatedAtMillis, permissions.updatedAtMillis, signIn.updatedAtMillis) { a, p, s -> listOfNotNull(a, p, s).maxOrNull() }.stateIn(streamListScope, SharingStarted.Eagerly, null),
+        access, permissions, signIn, clients,
+        combine(access.updatedAtMillis, permissions.updatedAtMillis, signIn.updatedAtMillis, clients.updatedAtMillis) { a, p, s, c -> listOfNotNull(a, p, s, c).maxOrNull() }.stateIn(streamListScope, SharingStarted.Eagerly, null),
     )
     // Ruling 8: a stream open means the tab is the screen the control ages and refreshes; Disconnect of the held connection closes it,
     // a switch or a lost connection keeps it (the tab then shows the new broker's answer or its stale rows).

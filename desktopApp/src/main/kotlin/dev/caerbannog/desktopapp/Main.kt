@@ -338,6 +338,9 @@ internal fun AccessWindowContent(composition: AppComposition, control: Connectio
     val permissions by composition.permissions.state.collectAsState()
     val matchPreview by composition.matchPreview.state.collectAsState()
     val signIn by composition.signIn.state.collectAsState()
+    val clients by composition.clients.state.collectAsState()
+    val topology by composition.topology.state.collectAsState()
+    val clientsQueues = remember(topology.vhost, topology.queues) { clientsQueueOptions(topology) }
     val updatedAt by composition.accessTarget.updatedAtMillis.collectAsState()
     val now = rememberNowMillis()
     LaunchedEffect(access.leaveNotice) {
@@ -357,6 +360,9 @@ internal fun AccessWindowContent(composition: AppComposition, control: Connectio
         matchPreviewEvents = composition.matchPreviewEvents,
         signIn = signIn,
         signInEvents = composition.signInEvents,
+        clients = clients,
+        clientsEvents = composition.clientsEvents,
+        clientsQueues = clientsQueues,
     )
 }
 

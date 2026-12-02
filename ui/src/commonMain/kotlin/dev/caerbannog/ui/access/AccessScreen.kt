@@ -42,7 +42,9 @@ import androidx.compose.ui.unit.dp
 import dev.caerbannog.core.access.AccessScreen as Screen
 import dev.caerbannog.core.access.AccessState
 import dev.caerbannog.core.access.AccessTexts
+import dev.caerbannog.core.access.ClientsScreen
 import dev.caerbannog.core.access.ClientsState
+import dev.caerbannog.core.access.ClientsTexts
 import dev.caerbannog.core.access.MatchPreviewState
 import dev.caerbannog.core.access.PermissionsState
 import dev.caerbannog.core.access.PermissionsTexts
@@ -74,7 +76,7 @@ import dev.caerbannog.ui.connections.SmallIconSize
  * Stable test tags: accessScreen, accessTabWhoAmI, accessReadOnlyNote, accessMessage, accessLockedDetail, accessFailedDetail, accessRetry,
  * accessLoading, accessLoadingRow, accessContent (dimmed while stale), accessUser, accessTokenNote, accessTags, accessTag:<tag>, accessVhostsTable,
  * accessVhostRow:<name>, accessVhostNote:<name>, accessVhostsLoading, accessVhostsEmpty, accessVhostsError, accessVhostsReason, accessVhostsRetry,
- * accessConnectionBanner, accessRefusalBanner, accessNotEncrypted, updatedAge, refreshIcon.
+ * accessConnectionBanner, accessRefusalBanner, accessNotEncrypted, updatedAge, refreshIcon. The Clients tab (M10-06) is drawn by `ClientsPage`.
  */
 @Composable
 fun AccessScreen(
@@ -118,7 +120,7 @@ fun AccessScreen(
         onNavigate = onNavigate,
         actions = { AccessActions(state, updatedAtMillis, nowMillis, events, permissions, permissionsEvents, signIn, signInEvents, clients, clientsEvents, tab) },
     ) {
-        AccessBody(state, events, permissions, permissionsEvents, matchPreview, matchPreviewEvents, signIn, signInEvents, clients, clientsEvents, clientsQueues, tab) { tab = it }
+        AccessBody(state, events, permissions, permissionsEvents, matchPreview, matchPreviewEvents, signIn, signInEvents, clients, clientsEvents, clientsQueues, nowMillis, tab) { tab = it }
     }
 }
 
@@ -145,7 +147,7 @@ private fun RowScope.AccessActions(
         AccessTab.Permissions ->
             permissions.screen.hasData && permissions.connectionBanner == null && permissions.refusalBanner == null && permissions.readErrorBanner == null
         AccessTab.SignIn -> signIn.screen is SignInScreen.Loaded && signIn.connectionBanner == null && signIn.refusalBanner == null && signIn.readErrorBanner == null
-        AccessTab.Clients -> false // stub (M10-06 part B step 3): Refresh while data is on screen and no banner offers its own Retry
+        AccessTab.Clients -> clients.screen is ClientsScreen.Loaded && clients.connectionBanner == null && clients.refusalBanner == null && clients.readErrorBanner == null
     }
     IconButton(
         onClick = when (tab) {
@@ -175,11 +177,12 @@ private fun AccessBody(
     clients: ClientsState,
     clientsEvents: ClientsEvents,
     clientsQueues: List<ClientsQueueOption>,
+    nowMillis: Long,
     tab: AccessTab,
     onTab: (AccessTab) -> Unit,
 ) {
     when (tab) {
-        AccessTab.Clients -> ClientsPage(clients, clientsEvents, clientsQueues, tab, onTab)
+        AccessTab.Clients -> ClientsPage(clients, clientsEvents, clientsQueues, nowMillis, tab, onTab)
         AccessTab.Permissions -> PermissionsPage(permissions, permissionsEvents, tab, onTab, matchPreview, matchPreviewEvents)
         AccessTab.SignIn -> SignInPage(signIn, signInEvents, tab, onTab)
         AccessTab.WhoAmI -> WhoAmIPage(state, events, tab, onTab)
@@ -258,6 +261,7 @@ internal fun TabRow(tab: AccessTab, onTab: (AccessTab) -> Unit) {
         TabLabel(WHO_AM_I_TAB, "accessTabWhoAmI", tab == AccessTab.WhoAmI) { onTab(AccessTab.WhoAmI) }
         TabLabel(PermissionsTexts.TAB, "accessTabPermissions", tab == AccessTab.Permissions) { onTab(AccessTab.Permissions) }
         TabLabel(SignInTexts.TAB, "accessTabSignIn", tab == AccessTab.SignIn) { onTab(AccessTab.SignIn) }
+        TabLabel(ClientsTexts.TAB, "accessTabClients", tab == AccessTab.Clients) { onTab(AccessTab.Clients) }
     }
     HorizontalDivider()
 }
@@ -289,7 +293,7 @@ private fun NotEncryptedBanner(text: String) {
 }
 
 @Composable
-private fun ReadOnlyNote(text: String) {
+internal fun ReadOnlyNote(text: String) {
     Row(Modifier.testTag("accessReadOnlyNote"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ConnectionIcon(AppIcon.Visibility, SmallIconSize, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
