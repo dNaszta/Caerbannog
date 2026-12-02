@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
@@ -249,7 +250,7 @@ private fun LazyListScope.userItems(group: UserGroupView, key: String, events: C
                 Column(Modifier.padding(start = CHEVRON_WIDTH + 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     details.forEach { line ->
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text(line.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(DETAIL_LABEL_WIDTH))
+                            Text(line.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(scaled(DETAIL_LABEL_WIDTH)))
                             Text(line.value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("clientsDetailValue:${line.label}"))
                         }
                     }
@@ -276,17 +277,21 @@ private fun UserRow(group: UserGroupView, key: String, events: ClientsEvents) {
     }
 }
 
+/** Fixed columns grow with the font scale, so a big font does not break words inside a cell. */
+@Composable
+private fun scaled(width: Dp): Dp = width * LocalDensity.current.fontScale
+
 private class ColumnSpec(val label: String, val width: Dp)
 
 private val CONNECTION_COLUMNS = listOf(
-    ColumnSpec(CONNECTION_NAME_COLUMN, 170.dp), ColumnSpec(PEER_COLUMN, 150.dp), ColumnSpec(NODE_COLUMN, 140.dp), ColumnSpec(PROTOCOL_COLUMN, 100.dp), ColumnSpec(STATE_COLUMN, 90.dp),
-    ColumnSpec(CONNECTED_COLUMN, 100.dp), ColumnSpec(CLIENT_COLUMN, 200.dp), ColumnSpec(TLS_COLUMN, 60.dp), ColumnSpec(AUTH_COLUMN, 80.dp),
+    ColumnSpec(CONNECTION_NAME_COLUMN, 150.dp), ColumnSpec(PEER_COLUMN, 130.dp), ColumnSpec(NODE_COLUMN, 120.dp), ColumnSpec(PROTOCOL_COLUMN, 95.dp), ColumnSpec(STATE_COLUMN, 75.dp),
+    ColumnSpec(CONNECTED_COLUMN, 95.dp), ColumnSpec(CLIENT_COLUMN, 185.dp), ColumnSpec(TLS_COLUMN, 45.dp), ColumnSpec(AUTH_COLUMN, 70.dp),
 )
 
 @Composable
 private fun ConnectionHeader(sideways: ScrollState) {
     Row(Modifier.padding(start = CHEVRON_WIDTH).horizontalScroll(sideways).padding(vertical = 6.dp)) {
-        CONNECTION_COLUMNS.forEach { HeaderText(it.label, Modifier.width(it.width).padding(end = 8.dp)) }
+        CONNECTION_COLUMNS.forEach { HeaderText(it.label, Modifier.width(scaled(it.width)).padding(end = 8.dp)) }
     }
 }
 
@@ -313,7 +318,7 @@ private fun ConnectionRow(row: ConnectionRowView, nowMillis: Long, events: Clien
             Text(
                 text,
                 style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.width(CONNECTION_COLUMNS[i].width).padding(end = 8.dp).let { if (tag != null) it.testTag(tag) else it },
+                modifier = Modifier.width(scaled(CONNECTION_COLUMNS[i].width)).padding(end = 8.dp).let { if (tag != null) it.testTag(tag) else it },
             )
         }
     }
@@ -359,9 +364,9 @@ private fun ConsumerHeader() {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
             HeaderText(CONSUMER_TAG_COLUMN, Modifier.weight(1.2f))
             HeaderText(USER_COLUMN, Modifier.weight(1f))
-            HeaderText(CONNECTION_COLUMN, Modifier.weight(2f))
-            HeaderText(CHANNEL_COLUMN, Modifier.weight(0.6f))
-            HeaderText(ACTIVE_COLUMN, Modifier.weight(0.9f))
+            HeaderText(CONNECTION_COLUMN, Modifier.weight(1.7f))
+            HeaderText(CHANNEL_COLUMN, Modifier.weight(0.85f))
+            HeaderText(ACTIVE_COLUMN, Modifier.weight(1f))
         }
         HorizontalDivider()
     }
@@ -374,9 +379,9 @@ private fun LazyListScope.consumerItems(rows: List<ConsumerRowView>) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("clientsConsumerRow:${c.consumerTag}"), verticalAlignment = Alignment.CenterVertically) {
                     Text(c.consumerTag, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1.2f))
                     Text(c.user, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).testTag("clientsConsumerUser:${c.consumerTag}"))
-                    Text(c.connection, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(2f).testTag("clientsConsumerConnection:${c.consumerTag}"))
-                    Text(c.channel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(0.6f).testTag("clientsConsumerChannel:${c.consumerTag}"))
-                    Row(Modifier.weight(0.9f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(c.connection, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1.7f).testTag("clientsConsumerConnection:${c.consumerTag}"))
+                    Text(c.channel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(0.85f).testTag("clientsConsumerChannel:${c.consumerTag}"))
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         // Neutral, never red: "Not active" is a normal state of a single-active group.
                         if (c.active) ConnectionIcon(AppIcon.Check, SmallIconSize)
                         Text(c.status, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("clientsConsumerStatus:${c.consumerTag}"))
@@ -468,6 +473,6 @@ private const val PUBLISHES_TO_COLUMN = "Publishes to"
 private const val ROUTES_TO_COLUMN = "Which routes to"
 private const val EXCHANGE_WORD = "exchange"
 private const val QUEUE_WORD = "queue"
-private val COUNT_WIDTH = 110.dp
+private val COUNT_WIDTH = 134.dp
 private val CHEVRON_WIDTH = 28.dp
-private val DETAIL_LABEL_WIDTH = 140.dp
+private val DETAIL_LABEL_WIDTH = 180.dp
