@@ -111,6 +111,7 @@ class ClientsViewModelStreamTest {
     @Test
     fun `a settled row with no user shows an em dash and says so for the accessible label`() = runTest {
         val s = ClientsHarness(this)
+        s.access.addConnection("svc-billing", name = "10.0.5.14:38812 -> 10.0.0.5:5551") // a broker with no connection is the Empty screen, which shows no stream (round 2)
         s.access.setStreamClients(
             vhost, stream,
             publishers = listOf(FakeStreamCatalog.publisher("p", published = 5, user = null)),
@@ -278,6 +279,7 @@ class ClientsViewModelStreamTest {
     @Test
     fun `the user filter narrows publishers and consumers, ignores case, drops settled rows without a user, keeps settling rows, and asks the broker nothing`() = runTest {
         val s = ClientsHarness(this)
+        s.access.addConnection("svc-billing", name = "10.0.5.14:38812 -> 10.0.0.5:5551") // a broker with no connection is the Empty screen, which shows no stream (round 2)
         s.access.setStreamClients(
             vhost, stream,
             publishers = listOf(
@@ -314,6 +316,7 @@ class ClientsViewModelStreamTest {
     fun `a stream row with a secret-shaped connection name, user, reference or consumer name is hidden, counted, and appears nowhere`() = runTest {
         for (hostile in HostileValues.ALL) {
             val s = ClientsHarness(this)
+        s.access.addConnection("svc-billing", name = "10.0.5.14:38812 -> 10.0.0.5:5551") // a broker with no connection is the Empty screen, which shows no stream (round 2)
             s.access.setStreamClients(
                 vhost, stream,
                 publishers = listOf(FakeStreamCatalog.publisher(reference = hostile.value, connectionName = hostile.value, user = hostile.value)),
@@ -338,6 +341,7 @@ class ClientsViewModelStreamTest {
     @Test
     fun `a part of the held password in a stream row is hidden too`() = runTest {
         val s = ClientsHarness(this)
+        s.access.addConnection("svc-billing", name = "10.0.5.14:38812 -> 10.0.0.5:5551") // a broker with no connection is the Empty screen, which shows no stream (round 2)
         s.access.heldSecret = HostileValues.HELD_JWT
         s.access.setStreamClients(vhost, stream, publishers = listOf(FakeStreamCatalog.publisher("pub-${HostileValues.HELD_JWT_PART}", user = "svc-orders")), consumers = emptyList())
         s.open()

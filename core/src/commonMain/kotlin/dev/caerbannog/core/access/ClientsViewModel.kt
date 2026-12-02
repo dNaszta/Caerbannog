@@ -61,6 +61,9 @@ class ClientsViewModel(
     // M10-07: a STREAM as the target (then `chosen` is null). `streamRead` is null until the first answer of the chosen stream arrived.
     private var chosenStream: Pair<String, String>? = null
     private var streamRead: StreamClientsRead? = null
+
+    // The broker answered 404 for the chosen stream (deleted): the tables give way to one sentence, no banner. Reset by the next Loaded answer.
+    private var streamGone = false
     private var streamJob: Job? = null
 
     /** Progress of the pages still due on a read that is running; null when no page is due. */
@@ -229,6 +232,7 @@ class ClientsViewModel(
         gatewayRefused = false
         publishers = null
         streamRead = null
+        streamGone = false
         expanded.clear()
         opened = null
         banners.clear()
@@ -322,7 +326,7 @@ class ClientsViewModel(
         render()
 
         chosen?.let { (vhost, queue) -> if (publishersJob?.isActive != true) askPublishers(src, vhost, queue) }
-        chosenStream?.let { (vhost, stream) -> if (streamJob?.isActive != true) askStream(src, vhost, stream) }
+        chosenStream?.let { (vhost, stream) -> if (streamJob?.isActive != true && !listEmpty()) askStream(src, vhost, stream) }
     }
 
     /** The connections are in, the consumers are not: keep the older consumers, show what arrived, then say what went wrong. */
@@ -350,6 +354,7 @@ class ClientsViewModel(
     private fun clearStream() {
         chosenStream = null
         streamRead = null
+        streamGone = false
         streamJob?.cancel()
         streamJob = null
     }
@@ -358,7 +363,7 @@ class ClientsViewModel(
         val src = source ?: return
         val (vhost, stream) = chosenStream ?: return
         streamJob?.cancel()
-        if (!canRun() || read == null) return
+        if (!canRun() || read == null || listEmpty()) return
         streamJob = scope.launch { askStream(src, vhost, stream) }
     }
 
@@ -369,15 +374,23 @@ class ClientsViewModel(
         when (answer) {
             is AccessResult.Loaded -> {
                 streamRead = answer.value
+                streamGone = false
                 render()
             }
             AccessResult.NoManagementTag -> unreadable("HTTP 401")
             AccessResult.NotAuthorised -> refused()
-            AccessResult.NotFound -> unreadable("HTTP 404")
+            AccessResult.NotFound -> {
+                streamRead = null
+                streamGone = true
+                render()
+            }
             is AccessResult.Unexpected -> unreadable(answer.reason)
             else -> Unit
         }
     }
+
+    // The Empty screen of M10-06: no connection at all, so there is nothing to ask a stream about and nothing to show for it.
+    private fun listEmpty(): Boolean = read?.let { it.total == 0 && it.connections.isEmpty() } ?: false
 
     private suspend fun <T> ask(src: StreamSource, call: suspend () -> AccessResult<T>): AccessResult<T>? =
         askAccess(loop, active, src, onNotOffered = {
@@ -439,7 +452,7 @@ class ClientsViewModel(
         val groups = if (byUser) ClientsPresenter.groups(data.connections, consumers?.items.orEmpty(), userFilter, expanded, opened) else emptyList()
         val own = "management" in data.tags && data.tags.none { it in BROKER_WIDE_TAGS }
         val empty = screen is ClientsScreen.Empty
-        val target = chosenStream?.takeIf { !byUser }
+        val target = chosenStream?.takeIf { !byUser && !empty }
         val streamHidden = if (target != null) (streamRead as? StreamClientsRead.Rows)?.hidden ?: 0 else 0
         val hidden = data.hidden + streamHidden
         return ClientsState(
@@ -466,7 +479,7 @@ class ClientsViewModel(
                 )
             },
             stream = target?.let { (vhost, name) -> StreamTargetView(vhost, name, streamView()) },
-            mqtt = if (byUser) ClientsPresenter.mqttClients(data.connections, userFilter) else emptyList(),
+            mqtt = if (byUser && !empty) ClientsPresenter.mqttClients(data.connections, userFilter) else emptyList(),
             action = if (needsRetry()) AccessTexts.RETRY else null,
             stale = banners.stale,
             connectionBanner = banners.connection,
@@ -476,7 +489,7 @@ class ClientsViewModel(
         )
     }
 
-    private fun streamView(): StreamClientsView = when (val answer = streamRead) {
+    private fun streamView(): StreamClientsView = if (streamGone) StreamClientsView.Gone(StreamClientsTexts.STREAM_GONE) else when (val answer = streamRead) {
         null -> StreamClientsView.Loading
         StreamClientsRead.PluginMissing -> StreamClientsView.PluginMissing(StreamClientsTexts.PLUGIN_MISSING)
         is StreamClientsRead.Rows -> ClientsPresenter.streamRows(answer, userFilter)

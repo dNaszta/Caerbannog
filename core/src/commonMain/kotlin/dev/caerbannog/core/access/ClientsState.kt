@@ -194,7 +194,7 @@ data class ClientsState(
             when (val c = t.clients) {
                 StreamClientsView.Loading -> Unit
                 is StreamClientsView.PluginMissing -> add(c.text)
-                is StreamClientsView.Gone -> Unit // stub, round 2
+                is StreamClientsView.Gone -> add(c.text)
                 is StreamClientsView.Rows -> {
                     for (p in c.publishers) add("${p.reference} ${p.connection} ${p.user} ${p.published}")
                     for (r in c.consumers) add("${r.name} ${r.connection} ${r.user} ${r.offset}")
