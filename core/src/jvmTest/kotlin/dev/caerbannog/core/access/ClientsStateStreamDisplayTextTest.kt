@@ -41,6 +41,8 @@ class ClientsStateStreamDisplayTextTest {
         assertTrue(missing.toDisplayText().contains(StreamClientsTexts.PLUGIN_MISSING))
         val loading = loaded.copy(mode = ClientsMode.Queue, stream = StreamTargetView("/", "loading-stream-x", StreamClientsView.Loading))
         assertTrue(loading.toDisplayText().contains("loading-stream-x"))
+        val gone = loaded.copy(mode = ClientsMode.Queue, stream = StreamTargetView("/", "gone-stream-x", StreamClientsView.Gone(StreamClientsTexts.STREAM_GONE)))
+        assertTrue(gone.toDisplayText().contains(StreamClientsTexts.STREAM_GONE), "the gone sentence is in the display text: ${gone.toDisplayText()}")
     }
 
     @Test

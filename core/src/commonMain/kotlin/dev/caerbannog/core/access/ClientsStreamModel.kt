@@ -39,6 +39,9 @@ sealed interface StreamClientsView {
 
     /** [text] is `StreamClientsTexts.PLUGIN_MISSING`; replaces the two tables only. */
     data class PluginMissing(val text: String) : StreamClientsView
+
+    /** COMPILE-ONLY STUB (round 2): [text] is `StreamClientsTexts.STREAM_GONE`; the chosen stream no longer exists (NotFound). Neither a banner nor a failure; the target stays chosen and is asked again on the next load. */
+    data class Gone(val text: String) : StreamClientsView
 }
 
 /** The chosen stream: [vhost] and [name] as chosen, [clients] what is known of it. Set in [ClientsMode.Queue] when a stream (not a queue) is the target; [ClientsState.queue] is then null. */
