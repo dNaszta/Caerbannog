@@ -393,6 +393,17 @@ class ManagementAccessGatewayClientsTest {
     }
 
     @Test
+    fun `two different users that are both hidden stay two rows, the same hidden user on two channels is one row`() {
+        val jwtA = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJhIn0.c2ln"
+        val jwtB = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJiIn0.c2ln"
+        val exchange = """{"name":"x","incoming":[{"channel_details":{"user":"$jwtA","name":"c1"}},{"channel_details":{"user":"$jwtB","name":"c2"}},{"channel_details":{"user":"$jwtA","name":"c3"}}]}"""
+        val result = withGateway({ path -> if (path.startsWith("/api/queues/")) ok(queueWith("x")) else ok(exchange) }) { it.queuePublishers("/", "q") }
+        val told = assertInstanceOf(QueuePublishers.Told::class.java, result.value())
+        assertEquals(listOf(PublishesTo(SecretGuard.HIDDEN, "x", "q"), PublishesTo(SecretGuard.HIDDEN, "x", "q")), told.rows, "one row per different broker user, in the broker's order; the third channel repeats the first user")
+        assertFalse(told.toString().contains("eyJhbGci"))
+    }
+
+    @Test
     fun `the virtual host and the names are one encoded path segment each, a name with a slash or a space cannot add a segment`() {
         val rig = Rig()
         withGateway({ ok(queueA) }, rig) { it.queuePublishers("my vhost/1", "a/b c") }

@@ -6,6 +6,7 @@ package dev.caerbannog.core.access
  * Texts drawn in the mockup are the owner-approved ones; [SHARED_NAME_NOTICE] and [PUBLISHERS_INDIRECT_NOTE] are NOT drawn word for word and are provisional (see the report).
  */
 object ClientsTexts {
+    const val TAB: String = "Clients"
     const val LOADING: String = "Reading the connections and consumers"
     const val LOCKED_TITLE: String = "This user cannot read connections."
     const val LOCKED_DETAIL: String = "Ask for the management tag (own connections) or the monitoring tag (all)."
@@ -32,6 +33,9 @@ object ClientsTexts {
     fun hidden(count: Int): String =
         (if (count == 1) "1 value was hidden because it looked like" else "${grouped(count)} values were hidden because they looked like") +
             " a secret (a token, a password or an address with credentials). The value is not logged."
+
+    /** F1 (provisional wording): shown when the page cap or an empty page cut the read of the connections: "Only the first 50,000 of 50,000,000 connections were read." */
+    fun pagesCut(read: Int, total: Int): String = "Only the first ${grouped(read)} of ${grouped(total)} connections were read."
 
     /** "Only the first 500 of 600 consumers are shown." */
     fun consumersCut(shown: Int, total: Int): String = "Only the first ${grouped(shown)} of ${grouped(total)} consumers are shown."
@@ -144,6 +148,8 @@ data class ClientsState(
     val visibilityNotice: String? = null,
     /** [ClientsTexts.hidden] while at least one value was hidden by the guard in the last read; null otherwise. */
     val hiddenNotice: String? = null,
+    /** [ClientsTexts.pagesCut] when the cap of [ClientsLimits.MAX_PAGES] or an empty page ended the read of the connections before the broker's total was read; null otherwise. */
+    val readCutNotice: String? = null,
     /** [ClientsTexts.consumersCut] when the consumer answer was bounded; null otherwise. */
     val consumersCutNotice: String? = null,
     /** Set in [ClientsMode.Queue]. */
@@ -161,7 +167,7 @@ data class ClientsState(
      * password, a URI) is anywhere in the tab asks this and nothing else. Every String and every row of the state is in it; `ClientsStateDisplayTextTest` guards that.
      */
     fun toDisplayText(): String = buildList {
-        add(message); add(detail); add(readOnlyNote); add(visibilityNotice); add(sharedNameNotice); add(totalLine); add(readingLine); add(hiddenNotice)
+        add(message); add(detail); add(readOnlyNote); add(visibilityNotice); add(sharedNameNotice); add(totalLine); add(readingLine); add(hiddenNotice); add(readCutNotice)
         for (g in groups) {
             add("${g.user} ${g.connections} ${g.channels} ${g.consumers}")
             for (r in g.rows) {

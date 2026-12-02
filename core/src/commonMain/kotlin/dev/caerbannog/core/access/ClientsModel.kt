@@ -13,6 +13,9 @@ object ClientsLimits {
 
     /** At most this many exchanges of a queue are read for its publishers (one GET each); the rest are not read and the result says so. */
     const val MAX_PUBLISHER_EXCHANGES: Int = 20
+
+    /** A read stops after this many pages (100 x 500 = 50,000 connections); the screen says so ([ClientsTexts.pagesCut]). An empty page ends a read earlier. */
+    const val MAX_PAGES: Int = 100
 }
 
 /**

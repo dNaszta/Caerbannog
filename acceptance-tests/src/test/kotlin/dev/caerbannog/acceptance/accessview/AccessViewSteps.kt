@@ -44,6 +44,7 @@ import dev.caerbannog.core.access.VhostsStatus
 import dev.caerbannog.core.access.fakes.FakeAccessGateway
 import dev.caerbannog.core.connections.ActiveConnection
 import dev.caerbannog.core.connections.ConnectionFailureReason
+import dev.caerbannog.core.connections.ConnectionControlEvents
 import dev.caerbannog.core.connections.ConnectionNotes
 import dev.caerbannog.core.connections.ConnectionProfile
 import dev.caerbannog.core.connections.ConnectionSession
@@ -63,6 +64,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -181,7 +185,6 @@ class AccessViewSteps {
                 publishContext(name)
             },
             context = context,
-            heldSecret = { held?.let { accessOf(it).heldSecret } },
         )
         permissions = PermissionsViewModel(
             active = active,
@@ -1873,5 +1876,50 @@ class AccessViewSteps {
     }
 
     @Then("there is no control to get, consume, acknowledge or purge a queue message")
-    fun thereIsNoControlForQueueMessages() = assertOnlyReads()
+    fun thereIsNoControlForQueueMessages() {
+        assertOnlyReads()
+        assertDrawnClientsScreenHasNoForbiddenControl()
+    }
+
+    // M10-06 part B: the scenario "No control closes a connection or reads a queue message" at the DRAWN screen: the real AccessScreen with the state the view model produced, the Clients tab
+    // selected through its tag, every text of every node scanned; the events interface of the screen has only reads. Red until `ClientsPage` is built.
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    private fun assertDrawnClientsScreenHasNoForbiddenControl() {
+        val ownEvents = dev.caerbannog.ui.access.ClientsEvents::class.java.methods.filter { !Modifier.isStatic(it.modifiers) }.map { it.name }.toSet()
+        assertEquals(setOf("setShown", "refreshNow", "retry", "setUserFilter", "toggleUser", "openConnection", "chooseQueue", "showUsers"), ownEvents, "the Clients tab events read, filter and navigate only")
+        val forbidden = Regex("close|disconnect|stop|delete|purge|acknowledge|\\back\\b|reject|requeue|get message|consume message|kill", RegexOption.IGNORE_CASE)
+        val chip = dev.caerbannog.core.connections.ConnectionControlState(
+            chip = dev.caerbannog.core.connections.ConnectionChipState(
+                dev.caerbannog.core.connections.ChipState.Connected, dev.caerbannog.core.connections.ChipIcon.Link, "prod-eu", null, null, null, "Connection prod-eu, Connected. Open connection menu", false,
+            ),
+            rows = emptyList(), emptyText = null,
+            refresh = dev.caerbannog.core.connections.RefreshSectionState(dev.caerbannog.core.streams.RefreshInterval.Every5, enabled = true, note = "Not loaded yet"),
+        )
+        val noControl = object : ConnectionControlEvents {
+            override fun connect(name: String) = Unit
+            override fun disconnect(name: String) = Unit
+            override fun retry(name: String) = Unit
+            override fun setRefreshInterval(interval: dev.caerbannog.core.streams.RefreshInterval) = Unit
+            override fun refreshNow() = Unit
+            override fun openConnections() = Unit
+        }
+        val noAccess = object : dev.caerbannog.ui.access.AccessEvents {
+            override fun setShown(shown: Boolean) = Unit
+            override fun refreshNow() = Unit
+            override fun retry() = Unit
+        }
+        val shown = cstate
+        androidx.compose.ui.test.runDesktopComposeUiTest(1280, 900) {
+            setContent { dev.caerbannog.ui.access.AccessScreen(AccessState(), null, 0L, noAccess, chip, noControl, clients = shown) }
+            onNodeWithTag("accessTabClients").performClick()
+            waitForIdle()
+            onNodeWithTag("clientsScreen", useUnmergedTree = true).assertExists("the Clients tab draws nothing for the state ${shown.screen}")
+            val texts = onAllNodes(androidx.compose.ui.test.isRoot(), useUnmergedTree = true).fetchSemanticsNodes().flatMap { root ->
+                fun walk(n: androidx.compose.ui.semantics.SemanticsNode): List<String> =
+                    listOfNotNull(n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString("") { it.text }) + n.children.flatMap(::walk)
+                walk(root)
+            }
+            assertEquals(emptyList<String>(), texts.filter { forbidden.containsMatchIn(it) }, "the drawn Clients tab has a control or text for a forbidden action")
+        }
+    }
 }

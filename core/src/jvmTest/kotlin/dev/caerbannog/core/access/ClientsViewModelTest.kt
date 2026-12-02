@@ -693,4 +693,50 @@ class ClientsViewModelTest {
         for (h in HostileValues.ALL) assertFalse(everything.contains(h.fragment), "${h.fragment} reached a log or a stream")
         assertFalse(everything.contains(HostileValues.HELD_JWT_PART.take(7)), "the held secret reached a log or a stream")
     }
+
+    // ---------------------------------------------------------------- follow-ups of the part A review (F1, F4)
+
+    @Test
+    fun `a broker that reports 100000 pages is read for 100 pages at most, and the screen says the read was cut`() = runTest {
+        val s = ClientsHarness(this)
+        s.access.addConnections("svc-bulk", 500)
+        s.access.reportedPageCount = 100_000
+        s.access.reportedTotal = 50_000_000
+        s.open()
+        assertEquals(ClientsLimits.MAX_PAGES, 100)
+        assertEquals(100, s.count("connections"), "the page loop is bounded by MAX_PAGES: ${s.requests().size} requests")
+        assertEquals(1, s.count("consumers"), "the consumers are still read once after a cut read")
+        assertEquals(ClientsScreen.Loaded, s.state.screen)
+        assertEquals(ClientsTexts.pagesCut(read = 50_000, total = 50_000_000), s.state.readCutNotice)
+        assertNull(s.state.readingLine, "no reading line once the read has ended")
+        assertEquals("50,000,000 connections in total", s.state.totalLine, "the total is the broker's, the notice says how many were read")
+    }
+
+    @Test
+    fun `an empty page ends the read and the screen says it was cut, a complete read has no cut notice`() = runTest {
+        val s = ClientsHarness(this)
+        s.access.addConnections("svc-bulk", 500)
+        s.access.reportedPageCount = 5
+        s.access.reportedTotal = 2_500
+        s.access.emptyFromPage = 3
+        s.open()
+        assertEquals(listOf("whoami", "connections:1", "connections:2", "connections:3", "consumers"), s.requests(), "page 3 was empty: no page 4")
+        assertEquals(ClientsTexts.pagesCut(read = 1_000, total = 2_500), s.state.readCutNotice)
+        val whole = ClientsHarness(this)
+        whole.access.addConnections("svc-bulk", 1200)
+        whole.open()
+        assertNull(whole.state.readCutNotice)
+    }
+
+    @Test
+    fun `before the tab is first shown the screen stays not connected even on a connected link, and nothing is read`() = runTest {
+        val s = ClientsHarness(this)
+        s.access.addConnections("svc-orders", 1)
+        s.connect()
+        assertEquals(ClientsScreen.NotConnected, s.state.screen)
+        assertEquals(emptyList(), s.requests())
+        s.vm.setShown(true)
+        s.settle()
+        assertEquals(ClientsScreen.Loaded, s.state.screen)
+    }
 }

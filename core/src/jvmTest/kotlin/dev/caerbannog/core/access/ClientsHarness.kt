@@ -16,7 +16,7 @@ import kotlinx.coroutines.test.runCurrent
 /**
  * M10-06 part A step 2: shared set-up of the Clients view model tests. Fakes only, VIRTUAL time, no sleeps.
  *
- * CONTRACT USED (test developer; brief docs/tasks/M10-06-clients-connections-channels-consumers.md): `ClientsViewModel(active, settings, scope, clock, reconnect, context, heldSecret)` with
+ * CONTRACT USED (test developer; brief docs/tasks/M10-06-clients-connections-channels-consumers.md): `ClientsViewModel(active, settings, scope, clock, reconnect, context)` (no heldSecret: the gateway guards) with
  * `state: StateFlow<ClientsState>`, `setShown`, `refreshNow`, `retry`, `setUserFilter`, `toggleUser`, `openConnection`, `chooseQueue`, `showUsers`, `close`;
  * `AccessGateway.connections(page)/consumers()/queuePublishers()`; `FakeAccessGateway.addConnection/addConnections/addConsumer/bind/publishesTo/detailedRates`.
  *
@@ -46,7 +46,6 @@ internal class ClientsHarness(
             h.active.connect(profile)
         },
         context = context,
-        heldSecret = { access.heldSecret },
     )
 
     val state: ClientsState get() = vm.state.value

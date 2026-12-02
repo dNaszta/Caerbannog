@@ -120,6 +120,13 @@ class FakeAccessGateway : AccessGateway {
     /** When set, `queuePublishers` answers this (for example `NotAuthorised`). */
     @Volatile var publishersFailure: AccessResult<QueuePublishers>? = null
 
+    /** A broker whose `page_count` and `total_count` are not what its pages hold (a broken or hostile one): pages cycle through the real ones and are non-empty. Null: honest. */
+    @Volatile var reportedPageCount: Int? = null
+    @Volatile var reportedTotal: Int? = null
+
+    /** From this page on `items` is empty although `page_count` says more (the broker's count was wrong). Null: never. */
+    @Volatile var emptyFromPage: Int? = null
+
     /** When set, `connections(n)` answers [AccessResult.Unreachable] for exactly this page number (the broker goes away mid-read). */
     @Volatile var unreachableAtConnectionsPage: Int? = null
 
@@ -145,6 +152,10 @@ class FakeAccessGateway : AccessGateway {
     private val consumersOf: MutableList<Cons> = Collections.synchronizedList(ArrayList())
     private val bindings: MutableList<Triple<String, String, String>> = Collections.synchronizedList(ArrayList()) // vhost, exchange, queue
     private val publishing: MutableList<Triple<String, String, String>> = Collections.synchronizedList(ArrayList()) // vhost, exchange, user
+    private companion object {
+        const val LYING_PAGE_BUDGET = 150
+    }
+
     private var nextPort = 40_000
 
     /** The broker has no connection, channel, consumer, binding or publisher any more (a test that needs an empty or a differently filled broker). */
@@ -195,6 +206,17 @@ class FakeAccessGateway : AccessGateway {
         connectionsFailure?.let { return it }
         if (unreachableAtConnectionsPage == page) return AccessResult.Unreachable
         val visible = synchronized(conns) { conns.filter { sees(it.user) } }
+        val lying = reportedPageCount
+        if (lying != null) {
+            if (page < 1 || page > lying) return AccessResult.Unexpected("HTTP 400")
+            // A guard for a test of a view model that does not bound its page loop: after this many pages the fake gives up instead of letting the test run for minutes.
+            if (page > LYING_PAGE_BUDGET) return AccessResult.Unexpected("test fake: page budget exhausted")
+            val empty = emptyFromPage?.let { page >= it } == true
+            val real = maxOf(1, (visible.size + ClientsLimits.PAGE_SIZE - 1) / ClientsLimits.PAGE_SIZE)
+            val slice = if (empty || visible.isEmpty()) emptyList() else visible.slice(pageOf(visible.size, (page - 1) % real + 1)!!.first)
+            val items = slice.map { c -> connectionOf(SecretGuard.guardConnection(connectionRecord(c), heldSecret).fields) }
+            return AccessResult.Loaded(ConnectionPage(items, page, lying, reportedTotal ?: visible.size, 0))
+        }
         val (range, pageCount) = pageOf(visible.size, page) ?: return AccessResult.Unexpected("HTTP 400")
         var hidden = 0
         val items = visible.slice(range).map { c ->

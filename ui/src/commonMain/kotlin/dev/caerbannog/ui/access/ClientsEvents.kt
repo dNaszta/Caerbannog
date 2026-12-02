@@ -1,0 +1,51 @@
+package dev.caerbannog.ui.access
+
+/**
+ * M10-06 part B contract (test developer; compile-only stubs, behaviour in step 3): events out of the Clients tab. Asynchronous in the view model; read the result from the state.
+ * There is no method that closes a connection, reads a queue message or changes anything on the broker, on purpose (`ClientsTabUiTest` and the scenario "No control closes a connection
+ * or reads a queue message" check the interface). [setShown] is true when the tab enters the composition (it is selected) and false when it leaves (D3).
+ */
+interface ClientsEvents {
+    fun setShown(shown: Boolean)
+
+    fun refreshNow()
+
+    fun retry()
+
+    /** The text of the filter field (local, case-insensitive substring of the user name). */
+    fun setUserFilter(text: String)
+
+    /** A user row was clicked: expand or collapse it. */
+    fun toggleUser(user: String)
+
+    /** A connection row was clicked: open its details (the broker name of the connection); null closes. */
+    fun openConnection(name: String?)
+
+    /** A queue was chosen in the picker of the "One queue or stream" mode. */
+    fun chooseQueue(vhost: String, queue: String)
+
+    /** The "By user" mode was chosen. */
+    fun showUsers()
+}
+
+/** The events of a screen that has no Clients view model (the default; a test of another tab). */
+object NoClientsEvents : ClientsEvents {
+    override fun setShown(shown: Boolean) = Unit
+
+    override fun refreshNow() = Unit
+
+    override fun retry() = Unit
+
+    override fun setUserFilter(text: String) = Unit
+
+    override fun toggleUser(user: String) = Unit
+
+    override fun openConnection(name: String?) = Unit
+
+    override fun chooseQueue(vhost: String, queue: String) = Unit
+
+    override fun showUsers() = Unit
+}
+
+/** One queue the picker of the Clients tab offers (the host fills the list from the topology it already reads; the Clients view model does not list queues). */
+data class ClientsQueueOption(val vhost: String, val name: String)
