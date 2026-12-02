@@ -1,6 +1,6 @@
 # M10-06: Clients tab: connections, channels and consumers by user
 
-Milestone: M10    Depends on: M10-02, M10-00 (S-D to S-H, S-N, S-O)    Size: L (cut into 06a data and redaction, 06b screen if it passes three days)
+Milestone: M10    Depends on: M10-02, M10-00 (S-D to S-H, S-N, S-O)    Size: L, cut into two parts of M (decided 2026-12-02): part A data, redaction and view model (no Compose), part B screen and wiring
 
 ## Goal
 The Clients tab lists connections grouped by user with counts, and for a chosen queue shows its consumers with channel, connection and user and, as far as the broker tells, who publishes to it; every value passes the redaction rules; the lists page, filter and refresh only while shown.
@@ -25,8 +25,13 @@ Out: stream rows and MQTT (`M10-07`), closing a connection (non-goal), reading q
 ## Design notes
 `core/access`, `data-rabbit`, `ui/access`. Redaction at the gateway boundary. The fake in `core-testing` generates hostile values on demand (JWT-shaped names, URIs with credentials). No `!!` on network data. The app never calls a consumer or message endpoint (`/api/queues/.../get`): the only queue-message read path stays `ManagementQueueMessageInspector`.
 
+## Parts (architect, 2026-12-02; same pattern as `M10-05`)
+- Part A (branch `M10-06-clients-connections-channels-consumers`, steps 2 to 5 as in `M10-05`): `AccessGateway.connections()/channels()/consumers()` (GET only, `columns`, `page_size` 500, consumers read once and cut with a flag), parsers, `SecretGuard` use, allow-list entries added one field at a time (`AccessAllowListTest` gets the negative tests), `ClientsViewModel` and presenter in `core/access` (group by user, shared-name warning, local filters, visibility notice by tag, stale, 2,300-connection paging in virtual time), fake in `core-testing` with hostile values on demand, the scenarios of feature `24` up to "No control closes a connection or reads a queue message" at view model level (the control-absence scenario is finished in part B). Gateway live check: none new here (the gate is `M10-09`).
+- Part B (same branch after A is reviewed): `ui/access/ClientsTab.kt`, lazy list, scrollbar, test tags, tab row entry, `AccessRefreshTarget` for the tab (only while shown), composition root wiring, `close()` in `AppComposition.close()`, screenshots of `cl-users`, `cl-queue`, `cl-queue-unknown`, narrow layout (900 dp, font scale 1.5), by eye recorded in the Status.
+- Tab order and the `Clients` tab enum value are added in part B; part A does not touch `ui`.
+
 ## UX
-Clients tab of `Access.dc.html`.
+Clients tab of `Access.dc.html`, frames `cl-users`, `cl-queue`, `cl-queue-unknown`, `cl-stream` (stream frame belongs to `M10-07`), `layout-narrow`. States to build: loading, loaded, empty, locked (no management tag), management-tag notice (own connections only), stale, refusal and token-expired banners reused from `M10-05` (`refusalBanner`, `connectionBanner`). Fixed labels stay constants in the UI, sentences in `core` texts, as in `M10-05`.
 
 ## MCP
 `caerbannog_list_clients` in `M10-08`, same rows, same guard, bounded.
@@ -36,3 +41,8 @@ AQ8, AQ9 and AQ10 are decided (four allow-listed properties; other users visible
 
 ## Definition of done
 Tests first and passing; a test that the log of a run with hostile values holds none of them; README and tags updated.
+
+## Status
+- Briefed in detail 2026-12-02 (architect): chosen as the next task after `M10-05` (earliest slice left that the gate `M10-09`, `M10-07` and `M10-08` depend on); cut into parts A and B; scenarios of feature `24` already exist (19 scenarios, `@m10-06` x 18; the last scenario is the live one for `M10-09`); no product question open (AQ8 to AQ10 answered). Nothing built, no test written. Next: step 2, test developer, part A tests first (red for the right reason).
+- Not decided here and not blocking: `M10-05b` (visual polish) stays optional; the architect recommends doing it before the gate.
+- Part A step 2 round 1 (test developer, 2026-12-02, branch `M10-06-clients-connections-channels-consumers`): tests first, RED on compile-only stubs, nothing of `ui` touched. Contract decisions the architect should confirm (details in the step 2 report): (1) `AccessGateway.connections(page)` and `channels(page)` take the page number (progress "Reading connections: 1,500 of 2,300" needs the view model to drive the pages), `consumers()` reads once and cuts at `ClientsLimits.MAX_CONSUMERS` = 500 with `cut`; (2) new `AccessGateway.queuePublishers(vhost, queue)` (queue GET, then exchange GET per `incoming` exchange; `Told` only when a user was read, else `PublishersUnknown`); (3) the view model never calls `channels()`: the Channels column is the sum of the connections' `channels` (the method stays on the gateway with S-E parser tests, no caller in part A); (4) shared-name notice shown whenever the by-user list has a user (the mockup has no such text: provisional wording in `ClientsTexts.SHARED_NAME_NOTICE`, also `PUBLISHERS_INDIRECT_NOTE` without the exchange name). Tests: core `ClientsViewModelTest` (42), `ClientsPresenterTest` (11), `ClientsTextsTest` (3), `ClientsStateDisplayTextTest` (3), `SecretGuardClientsTest` (7); data-rabbit `ManagementAccessGatewayClientsTest` (28, S-D/E/F/G/N/O fixtures), `AccessAllowListTest` +1; acceptance `RunAccessClientsAcceptanceTest` (18 `@m10-06` runs, 17 scenarios red, the structural "No control ..." green); fake and `HostileValues` in `core-testing`. Next: step 3, senior developer, part A.

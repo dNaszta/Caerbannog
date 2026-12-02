@@ -32,6 +32,32 @@ interface AccessGateway {
      * (never NotLoaded). Fields kept: `name`, `enabled_plugins`, `applications`; nothing else of the answer is kept.
      */
     suspend fun plugins(): AccessResult<OAuthPlugin>
+
+    /**
+     * M10-06 (test developer, contract; the behaviour behind it is built in step 3): one page of `GET /api/connections?page=N&page_size=500&columns=...`
+     * ([ClientsColumns.CONNECTIONS]; never more than [ClientsLimits.PAGE_SIZE] a page, page numbers start at 1). A plain GET, through `SecretGuard.guardConnection`:
+     * allow-listed fields only, every kept text scanned, the number of hidden values in [ConnectionPage.hidden]. Visibility follows the user's tag (S-H): the broker
+     * itself returns only the user's own connections for `management`, and 401 "Not management user" is [AccessResult.NoManagementTag].
+     * A record that is not an object, or has no `name` or no `user`, makes the whole answer [AccessResult.Unexpected] (never a half list).
+     */
+    suspend fun connections(page: Int): AccessResult<ConnectionPage>
+
+    /** M10-06: one page of `GET /api/channels` ([ClientsColumns.CHANNELS], same paging and rules as [connections]), through `SecretGuard.guardChannel`. */
+    suspend fun channels(page: Int): AccessResult<ChannelPage>
+
+    /**
+     * M10-06: `GET /api/consumers?columns=...` ([ClientsColumns.CONSUMERS]). The broker ignores paging here (S-O): ONE call, the plain array is bounded on arrival to
+     * [ClientsLimits.MAX_CONSUMERS] and [ConsumerList.cut] says so. Through `SecretGuard.guardConsumer`.
+     */
+    suspend fun consumers(): AccessResult<ConsumerList>
+
+    /**
+     * M10-06: who publishes to one queue, as far as the broker tells (S-G, AQ10). GET `/api/queues/{vhost}/{queue}` (its `incoming` lists exchanges, never users)
+     * and, for each exchange listed there, GET `/api/exchanges/{vhost}/{exchange}` (`incoming[].channel_details.user`, filled only with `management.rates_mode = detailed`).
+     * [QueuePublishers.Told] only when at least one such user was read; otherwise [QueuePublishers.PublishersUnknown]. Never a publisher guessed from a name, never
+     * a message endpoint (`/get`), never the bindings of a name pattern.
+     */
+    suspend fun queuePublishers(vhost: String, queue: String): AccessResult<QueuePublishers>
 }
 
 /** M10-05: whether the plugin `rabbitmq_auth_backend_oauth2` is loaded on the broker. A typed value, not a Boolean. It says nothing about whether the broker USES it (S-C: that cannot be detected). */
@@ -105,4 +131,12 @@ object UnavailableAccessGateway : AccessGateway {
     override suspend fun permissionsOf(user: String): AccessResult<UserPermissions> = AccessResult.NotOffered
 
     override suspend fun plugins(): AccessResult<OAuthPlugin> = AccessResult.NotOffered
+
+    override suspend fun connections(page: Int): AccessResult<ConnectionPage> = AccessResult.NotOffered
+
+    override suspend fun channels(page: Int): AccessResult<ChannelPage> = AccessResult.NotOffered
+
+    override suspend fun consumers(): AccessResult<ConsumerList> = AccessResult.NotOffered
+
+    override suspend fun queuePublishers(vhost: String, queue: String): AccessResult<QueuePublishers> = AccessResult.NotOffered
 }

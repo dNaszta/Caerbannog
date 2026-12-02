@@ -328,6 +328,6 @@ class ManagementAccessGatewayPermissionsTest {
     @Test
     fun `the gateway has no method that is not a read`() {
         val names = dev.caerbannog.core.access.AccessGateway::class.java.methods.map { it.name }.toSet()
-        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins"), names)
+        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins", "connections", "channels", "consumers", "queuePublishers"), names)
     }
 }

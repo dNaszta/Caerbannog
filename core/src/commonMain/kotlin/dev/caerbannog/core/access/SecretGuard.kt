@@ -72,6 +72,14 @@ object SecretGuard {
         return guarded(raw, heldSecret)
     }
 
+    /**
+     * M10-06 (COMPILE-ONLY STUB, built in step 3): a consumer record of `GET /api/consumers` reduced to the allow-list, one field at a time (brief "allow-list entries added one
+     * field at a time"): `consumer_tag`, `active`, `prefetch_count`, `queue.name`, `queue.vhost`, `channel_details.name`, `channel_details.number`,
+     * `channel_details.connection_name`, `channel_details.user`, flattened exactly like that. Every other field (`arguments`, `ack_required`, `exclusive`, `consumer_timeout`,
+     * `activity_status`, `channel_details.node`, `peer_host`, `peer_port`) is dropped; every kept text is scanned like in [guardChannel].
+     */
+    fun guardConsumer(record: JsonObject, heldSecret: String? = null): GuardedRecord = GuardedRecord(emptyMap(), 0)
+
     /** The text for a broker error: matched on the broker's `reason` (exact), never the input. Unmapped or null: [GENERIC_ERROR]. */
     fun brokerErrorText(brokerReason: String?): String = when (brokerReason) {
         "Not management user" -> REASON_NO_MANAGEMENT_TAG

@@ -2,6 +2,10 @@ package dev.caerbannog.datarabbit
 
 import dev.caerbannog.core.access.AccessGateway
 import dev.caerbannog.core.access.AccessResult
+import dev.caerbannog.core.access.ChannelPage
+import dev.caerbannog.core.access.ConnectionPage
+import dev.caerbannog.core.access.ConsumerList
+import dev.caerbannog.core.access.QueuePublishers
 import dev.caerbannog.core.access.OAuthPlugin
 import dev.caerbannog.core.access.PatternCell
 import dev.caerbannog.core.access.PatternReading
@@ -62,6 +66,15 @@ internal class ManagementAccessGateway(
         // Any 401 is "this user may not read the node list", whatever the broker's reason says.
         return if (answer == AccessResult.NoManagementTag) AccessResult.NotAuthorised else answer
     }
+
+    // M10-06 (test developer, COMPILE-ONLY STUBS: they send nothing and answer Unreachable until step 3 builds them; the tests in ManagementAccessGatewayClientsTest are red on this).
+    override suspend fun connections(page: Int): AccessResult<ConnectionPage> = AccessResult.Unreachable
+
+    override suspend fun channels(page: Int): AccessResult<ChannelPage> = AccessResult.Unreachable
+
+    override suspend fun consumers(): AccessResult<ConsumerList> = AccessResult.Unreachable
+
+    override suspend fun queuePublishers(vhost: String, queue: String): AccessResult<QueuePublishers> = AccessResult.Unreachable
 
     /** Continues with the value of a loaded result and passes every other answer on unchanged: a `when` over the sealed type, so no branch can throw. */
     private suspend fun <T, R> AccessResult<T>.andThen(next: suspend (T) -> AccessResult<R>): AccessResult<R> = when (this) {
