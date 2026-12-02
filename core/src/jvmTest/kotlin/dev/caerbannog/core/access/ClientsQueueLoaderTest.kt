@@ -179,6 +179,24 @@ class ClientsQueueLoaderTest {
     }
 
     @Test
+    fun `a disconnect while a read is running drops its late answer, the picker stays empty`() = runTest {
+        val w = World(this)
+        w.queue("orders")
+        w.connect()
+        val gate = w.catalog.holdNext("queues")
+        w.loader.open()
+        w.settle()
+        w.h.active.disconnect()
+        w.settle()
+        gate.release()
+        w.settle()
+        assertEquals(emptyList(), w.options, "a late answer of a broker that is no longer held must not fill the picker")
+        w.loader.refreshNow()
+        w.settle()
+        assertEquals(emptyList(), w.options, "the wish ends with the connection: a refresh without a new choice reads nothing")
+    }
+
+    @Test
     fun `after close nothing is read`() = runTest {
         val w = World(this)
         w.queue("orders")
