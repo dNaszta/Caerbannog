@@ -100,15 +100,16 @@ class McpMigrationToolsTest {
     // ---- the tool list and the guards ----
 
     @Test
-    fun `the tool list is the eleven existing tools and the two new ones, thirteen`() {
+    fun `the tool list is the eleven existing tools, the two migration tools and the three Access tools of M10-08, sixteen`() {
         val names = toolNames(server())
-        assertEquals(13, names.size, "tools: $names")
+        assertEquals(16, names.size, "tools: $names")
         assertTrue("caerbannog_analyze_3x_definitions" in names && "caerbannog_list_shovels" in names, "tools: $names")
+        assertTrue(listOf("caerbannog_get_access_summary", "caerbannog_check_access", "caerbannog_list_clients").all { it in names }, "M10-08 tools: $names")
     }
 
     @Test
-    fun `the tool list is thirteen also without the providers`() {
-        assertEquals(13, toolNames(server(providers = false)).size)
+    fun `the tool list is sixteen also without the providers`() {
+        assertEquals(16, toolNames(server(providers = false)).size)
     }
 
     @Test
@@ -142,7 +143,7 @@ class McpMigrationToolsTest {
     fun `no tool name says create, remove, delete, apply, forward, convert, accept or purge`() {
         val bad = listOf("create", "remove", "delete", "apply", "forward", "convert", "accept", "purge", "shovel_start")
         toolNames(server()).forEach { name -> assertTrue(bad.none { it in name.lowercase() }, "a write-like tool: $name") }
-        assertEquals(13, toolNames(server()).size, "the premise: the new tools are listed")
+        assertEquals(16, toolNames(server()).size, "the premise: the new tools are listed")
     }
 
     @Test
