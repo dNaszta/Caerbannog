@@ -37,3 +37,23 @@ suspend fun readConnections(access: AccessGateway): AccessResult<ConnectionsRead
     }
     return AccessResult.Loaded(ConnectionsRead(items, total, hidden, cut))
 }
+
+/**
+ * M10-08b contract (test developer, COMPILE-ONLY STUB: the types are final, the behaviour behind them is not built).
+ * What [readConnectionPages] ended with: [Read] (every page that was to be read, or the cut list), [Stopped] (`fetch` returned null: the caller already handled that, no half read),
+ * [Failed] (the first answer that was not Loaded, no half list).
+ */
+sealed interface ConnectionPages {
+    data class Read(val read: ConnectionsRead) : ConnectionPages
+    data object Stopped : ConnectionPages
+    data class Failed(val answer: AccessResult<Nothing>) : ConnectionPages
+}
+
+/** What the caller sees after each page, before the stop decision. [items] may be the live accumulating list: copy it, do not keep it. */
+class PageStep(val items: List<ClientConnection>, val total: Int, val hidden: Int, val page: Int, val pageCount: Int, val pageWasEmpty: Boolean)
+
+/** The one page loop (M10-08b), see the brief: `page_count` from page 1, an empty page stops, never more than [ClientsLimits.MAX_PAGES], `onPage` runs BEFORE the stop decision. */
+suspend fun readConnectionPages(
+    fetch: suspend (page: Int) -> AccessResult<ConnectionPage>?,
+    onPage: suspend (PageStep) -> Unit = {},
+): ConnectionPages = TODO("M10-08b: the shared page reader")

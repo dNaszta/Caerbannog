@@ -65,3 +65,5 @@ One branch `M10-08c-mcp-access-small-follow-ups` (cut from main 1e163c72, not cr
 
 ## Status
 Briefed 2026-12-02 by the architect. Not started.
+
+Step 2 (test developer, 2026-12-02): `ConnectionPageReaderTest` (12 tests, core `jvmTest`) written against a compile-only stub in `ReadConnections.kt` (`ConnectionPages`, `PageStep`, `readConnectionPages` = TODO): page_count from page 1, empty-page stop with `onPage` before the stop, MAX_PAGES bound (and exactly MAX_PAGES is not a cut), `null` fetch is `Stopped`, first non-Loaded is `Failed`, running totals per page, cancellation not caught. Red by NotImplementedError. The design allows red-first for the reader; existing `ReadConnectionsTest` and `ClientsViewModel*Test` are untouched. The design uses `ConnectionPage` (the real name) and `AccessResult<Nothing>`, which compiles without a cast.
