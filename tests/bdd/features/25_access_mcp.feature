@@ -84,7 +84,14 @@ Feature: Model Context Protocol tools for the Access view
       | tool                          |
       | caerbannog_get_access_summary |
       | caerbannog_list_clients       |
-      | caerbannog_check_access       |
+
+  # The check reads no connection record, so the hostile data of the outline above cannot reach it; its one way in is the echo of the agent's own input.
+  @security @m10-08
+  Scenario: A secret-looking name in the access check is not echoed
+    Given the broker reports the connection user "ops-admin" with the tag "administrator"
+    And "svc-orders" has on "/orders" write ".*"
+    When the client calls "caerbannog_check_access" for "prod-eu" with the user "svc-orders", the action "publish", the virtual host "/orders" and a JWT as the exchange
+    Then the output contains no JWT, no part of the profile's password, no URI with credentials and no "hunter2"
 
   @security @m10-08
   Scenario: A profile without TLS is used as saved and reported as not encrypted
