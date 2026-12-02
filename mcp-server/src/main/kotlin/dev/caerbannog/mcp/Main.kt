@@ -62,6 +62,8 @@ fun main() {
         },
         definitionsFileLoader = JvmDefinitionsFileLoader(),
         shovelStatusProvider = { profile, _ -> getHeldConnection(profile).shovelStatus },
+        // M10-08: read only; the held connection's Access gateway (GET calls only, the profile's own TLS setting, the held password never leaves it).
+        accessGatewayProvider = { profile -> getHeldConnection(profile).access },
     )
 
     Runtime.getRuntime().addShutdownHook(Thread {

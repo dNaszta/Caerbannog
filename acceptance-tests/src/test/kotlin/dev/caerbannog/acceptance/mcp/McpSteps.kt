@@ -2,6 +2,7 @@ package dev.caerbannog.acceptance.mcp
 
 import dev.caerbannog.acceptance.connections.FakeBrokerReachabilityChecker
 import dev.caerbannog.acceptance.connections.InMemoryConnectionProfileRepository
+import dev.caerbannog.core.access.fakes.ReadOnlyToolNames
 import dev.caerbannog.core.connections.ConnectionCheckResult
 import dev.caerbannog.core.connections.ConnectionProfile
 import dev.caerbannog.core.connections.TopologyControlLevel
@@ -233,6 +234,19 @@ class McpSteps {
                 "Forbidden tool found: $name")
         }
     }
+
+    // M10-08: the shared name denylist (core-testing `ReadOnlyToolNames`, the same one feature 25 and the unit test over the real tool list use).
+    private fun listedToolNames(): List<String> {
+        val tools = lastResponseJson?.get("result")?.jsonObject?.get("tools")?.jsonArray
+        assertNotNull(tools)
+        return tools.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.content }
+    }
+
+    @Then("the tools list contains no tool that creates or removes a Shovel")
+    fun assertNoShovelTool() = assertEquals(emptyList(), ReadOnlyToolNames.shovelTouching(listedToolNames()), "tools: ${listedToolNames()}")
+
+    @Then("the tools list contains no tool that closes a connection")
+    fun assertNoCloseTool() = assertEquals(emptyList(), ReadOnlyToolNames.connectionClosing(listedToolNames()), "tools: ${listedToolNames()}")
 
     @When("the client calls MCP tool {string}")
     fun callToolWithoutArgs(toolName: String) {

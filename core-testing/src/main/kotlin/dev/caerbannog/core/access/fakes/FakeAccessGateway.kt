@@ -440,6 +440,8 @@ class FakeAccessGateway : AccessGateway {
     }
 
     private suspend fun enter(call: String, record: String = call) {
+        // A known 3.x broker (AQ6): the real gateway sends nothing, so the log of requests sent stays empty (M10-08 step 4).
+        if (notOffered) return
         requests += record
         requestedHosts += host
         val held = gate.get()

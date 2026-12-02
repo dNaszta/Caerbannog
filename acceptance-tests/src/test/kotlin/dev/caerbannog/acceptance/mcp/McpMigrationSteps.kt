@@ -112,7 +112,7 @@ class McpMigrationSteps {
 
     @Then("there is no tool that creates or removes a shovel")
     fun noShovelWrite() {
-        assertEquals(13, toolNames.size, "tools: $toolNames")
+        assertEquals(16, toolNames.size, "tools: $toolNames")
         assertTrue(toolNames.none { n -> listOf("create", "remove", "delete", "start").any { it in n } && "shovel" in n }, toolNames.toString())
     }
 

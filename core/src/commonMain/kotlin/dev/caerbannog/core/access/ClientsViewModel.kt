@@ -264,7 +264,7 @@ class ClientsViewModel(
             is AccessResult.Unexpected -> return unreadable(answer.reason)
             else -> return
         }
-        if (tags.none { it in SEEING_TAGS }) return lock()
+        if (!AccessTagRules.canSeeConnections(tags)) return lock()
 
         val firstRead = read == null
         val connections = ArrayList<ClientConnection>()
@@ -450,7 +450,7 @@ class ClientsViewModel(
         val consumers = data.consumers
         val byUser = mode == ClientsMode.ByUser
         val groups = if (byUser) ClientsPresenter.groups(data.connections, consumers?.items.orEmpty(), userFilter, expanded, opened) else emptyList()
-        val own = "management" in data.tags && data.tags.none { it in BROKER_WIDE_TAGS }
+        val own = AccessTagRules.seesOwnConnectionsOnly(data.tags)
         val empty = screen is ClientsScreen.Empty
         val target = chosenStream?.takeIf { !byUser && !empty }
         val streamHidden = if (target != null) (streamRead as? StreamClientsRead.Rows)?.hidden ?: 0 else 0
@@ -520,12 +520,4 @@ class ClientsViewModel(
     private fun needsRetry(): Boolean = link is LinkState.Failed || banners.stale || banners.any
 
     private fun notEncrypted(): String? = notEncryptedNote(context.value)
-
-    private companion object {
-        /** Tags that let a user read connections at all (spec "Access view", S-H). */
-        val SEEING_TAGS: Set<String> = setOf("administrator", "monitoring", "management")
-
-        /** Tags that show the whole broker; `management` alone sees its own user name only. */
-        val BROKER_WIDE_TAGS: Set<String> = setOf("administrator", "monitoring")
-    }
 }

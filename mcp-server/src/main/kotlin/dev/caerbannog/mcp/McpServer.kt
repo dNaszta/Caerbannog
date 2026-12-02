@@ -85,6 +85,8 @@ class McpServer(
     val definitionsFileLoader: dev.caerbannog.core.migrate3x.DefinitionsFileLoader? = null,
     /** The read-only shovel status of a 4.x profile (`caerbannog_list_shovels`); a separate interface, never the shovel gateway. */
     val shovelStatusProvider: ((profile: ConnectionProfile, vhost: String) -> dev.caerbannog.core.forwarding.ShovelStatusReader)? = null,
+    /** M10-08: the read-only Access gateway of the held connection of a profile (`caerbannog_get_access_summary`, `_check_access`, `_list_clients`); without it the three tools say they are not available. */
+    val accessGatewayProvider: ((profile: ConnectionProfile) -> dev.caerbannog.core.access.AccessGateway)? = null,
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -95,7 +97,9 @@ class McpServer(
 
     private val migrationTools = McpMigrationTools({ profileRepository.list() }, definitionsSourceProvider, definitionsFileLoader, shovelStatusProvider)
 
-    private val toolsList: List<McpTool> = migrationTools.tools + listOf(
+    private val accessTools = McpAccessTools({ profileRepository.list() }, accessGatewayProvider)
+
+    private val toolsList: List<McpTool> = migrationTools.tools + accessTools.tools + listOf(
         McpTool(
             name = "caerbannog_list_profiles",
             description = "List all configured RabbitMQ connection profiles without exposing passwords or secrets.",
@@ -472,6 +476,9 @@ class McpServer(
             "caerbannog_publish_mqtt" -> publishMqtt(args)
             McpMigrationTools.ANALYZE -> migrationTools.analyze(args)
             McpMigrationTools.LIST_SHOVELS -> migrationTools.listShovels(args)
+            McpAccessTools.SUMMARY -> accessTools.summary(args)
+            McpAccessTools.CHECK -> accessTools.check(args)
+            McpAccessTools.CLIENTS -> accessTools.clients(args)
             else -> McpCallToolResult(
                 content = listOf(McpContent(text = "Unknown tool: $name")),
                 isError = true
