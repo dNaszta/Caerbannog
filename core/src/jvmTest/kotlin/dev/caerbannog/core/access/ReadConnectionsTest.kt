@@ -10,8 +10,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * M10-08 part B step 2: `readConnections`, the small core copy of the page loop of `ClientsViewModel` (brief "Scope": copied, pinned by a test to the SAME constants and rules).
- * Red until it is built (NotImplementedError). The parity tests run the real view model on the same fake and compare the page reads.
+ * M10-08 part B step 2: `readConnections` and the page loop of `ClientsViewModel` (M10-08b: both use the one `readConnectionPages`).
+ * The parity tests run the real view model on the same fake and compare the page reads, so they pin that both callers use the one reader.
  */
 class ReadConnectionsTest {
     private fun FakeAccessGateway.pages(): List<String> = synchronized(requests) { requests.filter { it.startsWith("connections:") } }

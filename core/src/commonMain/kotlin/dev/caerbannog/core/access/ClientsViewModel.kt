@@ -267,49 +267,37 @@ class ClientsViewModel(
         if (!AccessTagRules.canSeeConnections(tags)) return lock()
 
         val firstRead = read == null
-        val connections = ArrayList<ClientConnection>()
-        var hidden = 0
-        var total = 0
-        var page = 1
-        var pageCount = 1
-        var cut = false
-        while (page <= pageCount) {
-            val answer = ask(src) { src.access.connections(page) } ?: return
-            val got = when (answer) {
-                is AccessResult.Loaded -> answer.value
+        val pages = readConnectionPages(
+            fetch = { page -> ask(src) { src.access.connections(page) } },
+            onPage = { step ->
+                progress = if (step.page < step.pageCount && !step.pageWasEmpty) step.items.size to step.total else null
+                // The first read shows what arrived; a refresh keeps the older list on screen until every page is in.
+                if (firstRead) {
+                    read = Read(tags, step.items.toList(), step.total, consumers = null, hidden = step.hidden, cut = false)
+                    locked = false
+                    failure = null
+                    render()
+                } else if (progress != null) {
+                    render()
+                }
+            },
+        )
+        progress = null
+        val done = when (pages) {
+            is ConnectionPages.Read -> pages.read
+            ConnectionPages.Stopped -> return
+            is ConnectionPages.Failed -> when (val answer = pages.answer) {
                 AccessResult.NoManagementTag -> return unreadable("HTTP 401")
                 AccessResult.NotAuthorised -> return refused()
                 AccessResult.NotFound -> return unreadable("HTTP 404")
                 is AccessResult.Unexpected -> return unreadable(answer.reason)
                 else -> return
             }
-            connections += got.items
-            hidden += got.hidden
-            total = got.totalCount
-            if (page == 1) pageCount = got.pageCount
-            // An empty page ends the read even if the broker's page_count says more: no endless loop on a wrong count.
-            progress = if (page < pageCount && got.items.isNotEmpty()) connections.size to total else null
-            // The first read shows what arrived; a refresh keeps the older list on screen until every page is in.
-            if (firstRead) {
-                read = Read(tags, connections.toList(), total, consumers = null, hidden = hidden, cut = false)
-                locked = false
-                failure = null
-                render()
-            } else if (progress != null) {
-                render()
-            }
-            if (got.items.isEmpty()) {
-                cut = page < pageCount
-                break
-            }
-            if (page >= ClientsLimits.MAX_PAGES) {
-                // A wrong or huge page_count must not keep the loop reading for ever: the screen says the list is cut.
-                cut = page < pageCount
-                break
-            }
-            page++
         }
-        progress = null
+        val connections = done.items
+        val total = done.total
+        val hidden = done.hidden
+        val cut = done.cut
 
         val consumers = when (val answer = ask(src) { src.access.consumers() } ?: return) {
             is AccessResult.Loaded -> answer.value
