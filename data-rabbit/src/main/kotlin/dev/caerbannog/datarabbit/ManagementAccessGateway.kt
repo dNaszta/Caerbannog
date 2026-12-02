@@ -2,8 +2,13 @@ package dev.caerbannog.datarabbit
 
 import dev.caerbannog.core.access.AccessGateway
 import dev.caerbannog.core.access.AccessResult
+import dev.caerbannog.core.access.ClientConnection
+import dev.caerbannog.core.access.ClientsColumns
+import dev.caerbannog.core.access.ClientsLimits
 import dev.caerbannog.core.access.ConnectionPage
 import dev.caerbannog.core.access.ConsumerList
+import dev.caerbannog.core.access.PublishesTo
+import dev.caerbannog.core.access.QueueConsumer
 import dev.caerbannog.core.access.QueuePublishers
 import dev.caerbannog.core.access.OAuthPlugin
 import dev.caerbannog.core.access.PatternCell
@@ -66,12 +71,41 @@ internal class ManagementAccessGateway(
         return if (answer == AccessResult.NoManagementTag) AccessResult.NotAuthorised else answer
     }
 
-    // M10-06 (test developer, COMPILE-ONLY STUBS: they send nothing and answer Unreachable until step 3 builds them; the tests in ManagementAccessGatewayClientsTest are red on this).
-    override suspend fun connections(page: Int): AccessResult<ConnectionPage> = AccessResult.Unreachable
+    /** One page of `GET /api/connections`. The page number is the caller's to get right: below 1 nothing is sent. */
+    override suspend fun connections(page: Int): AccessResult<ConnectionPage> {
+        if (page < 1) return AccessResult.Unexpected(BAD_PAGE)
+        return read(requests.connectionsPage(page, ClientsColumns.CONNECTIONS), { root, secret -> parseConnections(root, page, secret) })
+    }
 
-    override suspend fun consumers(): AccessResult<ConsumerList> = AccessResult.Unreachable
+    /** One `GET /api/consumers` (the broker ignores paging, S-O): at most [ClientsLimits.MAX_CONSUMERS] records are kept, the answer says when it was cut. */
+    override suspend fun consumers(): AccessResult<ConsumerList> =
+        read(requests.consumerList(ClientsColumns.CONSUMERS), ::parseConsumers)
 
-    override suspend fun queuePublishers(vhost: String, queue: String): AccessResult<QueuePublishers> = AccessResult.Unreachable
+    /**
+     * The queue is read for its `incoming` (exchanges bound to it, never users); each exchange (the default one, with the empty name, is skipped and never put in a URL; at most
+     * [ClientsLimits.MAX_PUBLISHER_EXCHANGES]) is read for `incoming[].channel_details.user`, which the broker fills only with `management.rates_mode = detailed` (S-G).
+     * An exchange that cannot be read (gone, refused, not understood) contributes nothing; a broker that does not answer ends the whole call.
+     */
+    override suspend fun queuePublishers(vhost: String, queue: String): AccessResult<QueuePublishers> =
+        read(requests.queueIncoming(vhost, queue), { root, _ -> parseIncomingExchanges(root) }, notFoundIsResult = true).andThen { exchanges ->
+            if (exchanges.isEmpty()) return@andThen AccessResult.Loaded(QueuePublishers.PublishersUnknown)
+            val asked = exchanges.take(ClientsLimits.MAX_PUBLISHER_EXCHANGES)
+            val secret = heldSecret()
+            val rows = LinkedHashSet<PublishesTo>()
+            for (exchange in asked) {
+                when (val answer = read(requests.exchangeDetail(vhost, exchange), { root, _ -> parseExchangeUsers(root) })) {
+                    is AccessResult.Loaded -> answer.value.forEach { user ->
+                        rows += PublishesTo(SecretGuard.redact(user, secret).text, SecretGuard.redact(exchange, secret).text, SecretGuard.redact(queue, secret).text)
+                    }
+                    AccessResult.Unreachable -> return@andThen AccessResult.Unreachable
+                    else -> Unit
+                }
+            }
+            AccessResult.Loaded(
+                if (rows.isEmpty()) QueuePublishers.PublishersUnknown
+                else QueuePublishers.Told(rows.toList(), cut = exchanges.size > ClientsLimits.MAX_PUBLISHER_EXCHANGES),
+            )
+        }
 
     /** Continues with the value of a loaded result and passes every other answer on unchanged: a `when` over the sealed type, so no branch can throw. */
     private suspend fun <T, R> AccessResult<T>.andThen(next: suspend (T) -> AccessResult<R>): AccessResult<R> = when (this) {
@@ -188,6 +222,89 @@ internal class ManagementAccessGateway(
         }
     }
 
+    // The envelope of a paged list. A record without `name` or `user` makes the whole page not understood (never a half list); the guard runs on every kept field.
+    private fun parseConnections(root: JsonElement, page: Int, secret: String?): ConnectionPage? {
+        val envelope = root as? JsonObject ?: return null
+        val records = envelope["items"] as? JsonArray ?: return null
+        var hidden = 0
+        val items = records.map { element ->
+            val record = element as? JsonObject ?: return null
+            val guarded = SecretGuard.guardConnection(record, secret)
+            hidden += guarded.hidden
+            connectionOf(guarded.fields) ?: return null
+        }
+        return ConnectionPage(
+            items = items,
+            page = page,
+            pageCount = count(envelope["page_count"]) ?: 1,
+            totalCount = count(envelope["total_count"]) ?: items.size,
+            hidden = hidden,
+        )
+    }
+
+    private fun connectionOf(f: Map<String, String>): ClientConnection? {
+        val name = f["name"] ?: return null
+        val user = f["user"] ?: return null
+        val peerHost = f["peer_host"]
+        return ClientConnection(
+            user = user,
+            name = name,
+            vhost = f["vhost"].orEmpty(),
+            node = f["node"],
+            peer = peerHost?.let { host -> f["peer_port"]?.let { "$host:$it" } ?: host },
+            protocol = f["protocol"],
+            state = f["state"],
+            channels = f["channels"]?.toIntOrNull() ?: 0,
+            tls = f["ssl"] == "true",
+            authMechanism = f["auth_mechanism"],
+            connectedAtMillis = f["connected_at"]?.toLongOrNull(),
+            product = f["client_properties.product"],
+            version = f["client_properties.version"],
+            platform = f["client_properties.platform"],
+            // The user-provided name is the stand-in when the client sent no connection_name (S-N); both are scanned.
+            connectionName = f["client_properties.connection_name"] ?: f["user_provided_name"],
+        )
+    }
+
+    private fun parseConsumers(root: JsonElement, secret: String?): ConsumerList? {
+        val records = root as? JsonArray ?: return null
+        var hidden = 0
+        val kept = records.take(ClientsLimits.MAX_CONSUMERS).map { element ->
+            val guarded = SecretGuard.guardConsumer(element as? JsonObject ?: return null, secret)
+            hidden += guarded.hidden
+            val f = guarded.fields
+            QueueConsumer(
+                queue = f["queue.name"] ?: return null,
+                vhost = f["queue.vhost"] ?: return null,
+                consumerTag = f["consumer_tag"] ?: return null,
+                channel = f["channel_details.number"].orEmpty(),
+                connection = f["channel_details.connection_name"].orEmpty(),
+                user = f["channel_details.user"].orEmpty(),
+                active = f["active"] == "true",
+                prefetch = f["prefetch_count"]?.toIntOrNull(),
+            )
+        }
+        return ConsumerList(kept, total = records.size, cut = records.size > kept.size, hidden = hidden)
+    }
+
+    // The names of the exchanges in `incoming`, the default exchange (empty name) left out, each once, in the broker's order.
+    private fun parseIncomingExchanges(root: JsonElement): List<String>? {
+        val incoming = (root as? JsonObject)?.get("incoming") as? JsonArray ?: return emptyList<String>().takeIf { root is JsonObject }
+        return incoming.map { entry ->
+            val exchange = (entry as? JsonObject)?.get("exchange") as? JsonObject ?: return null
+            text(exchange["name"]) ?: return null
+        }.filter { it.isNotEmpty() }.distinct()
+    }
+
+    // The users of the channels publishing to the exchange; empty without `incoming` or with default rates (S-G).
+    private fun parseExchangeUsers(root: JsonElement): List<String>? {
+        val obj = root as? JsonObject ?: return null
+        val incoming = obj["incoming"] as? JsonArray ?: return emptyList()
+        return incoming.mapNotNull { entry -> text(((entry as? JsonObject)?.get("channel_details") as? JsonObject)?.get("user")) }.distinct()
+    }
+
+    private fun count(element: JsonElement?): Int? = (element as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toIntOrNull()
+
     private fun text(element: JsonElement?): String? = (element as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     private companion object {
@@ -196,6 +313,7 @@ internal class ManagementAccessGateway(
         const val ENABLED_PLUGINS = "enabled_plugins"
         const val APPLICATIONS = "applications"
         const val OAUTH_PLUGIN = "rabbitmq_auth_backend_oauth2"
+        const val BAD_PAGE = "The page number is not valid."
         const val NOT_UNDERSTOOD = "The answer was not understood."
     }
 }
