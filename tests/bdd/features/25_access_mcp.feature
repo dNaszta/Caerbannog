@@ -46,7 +46,8 @@ Feature: Model Context Protocol tools for the Access view
 
   @m10-08
   Scenario: The access check answers as a prediction
-    Given "svc-orders" has on "/orders" write "^ex\\..*"
+    Given the broker reports the connection user "ops-admin" with the tag "administrator"
+    And "svc-orders" has on "/orders" write "^ex\\..*"
     When the client calls "caerbannog_check_access" for "prod-eu" with the user "svc-orders", the action "publish", the virtual host "/orders" and the exchange "ex.orders"
     Then the result is "would match" with the pattern
     And the result says that it is a prediction and the broker decides
@@ -67,6 +68,8 @@ Feature: Model Context Protocol tools for the Access view
 
   @m10-08
   Scenario: The client list for one queue or stream shows publishers and consumers
+    Given the queue "orders" has the consumer "ctag-1" by "svc-orders" on channel 3
+    And the broker reports detailed rates and "svc-producer" publishing to the exchange "ex.orders" bound to "orders"
     When the client calls "caerbannog_list_clients" for "prod-eu" with the queue "orders"
     Then the result lists the consumers with connection, channel and user
     And the publishers are listed as far as the broker tells: stream publishers with the user, queue publishers only as the exchange they publish to and only on a broker with detailed rates
@@ -121,7 +124,8 @@ Feature: Model Context Protocol tools for the Access view
 
   @m10-08
   Scenario: The access check reports an empty pattern by its flag, not by its words
-    Given "svc-orders" has on "/orders" write "no permission"
+    Given the broker reports the connection user "ops-admin" with the tag "administrator"
+    And "svc-orders" has on "/orders" write "no permission"
     When the client calls "caerbannog_check_access" for "prod-eu" with the user "svc-orders", the action "publish", the virtual host "/orders" and the exchange "no permission"
     Then the result is "would match" with the pattern "no permission" and no "noPermission" flag
 
