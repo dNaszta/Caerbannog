@@ -217,6 +217,32 @@ class McpServerTest {
     }
 
     @Test
+    fun `stdio loop answers a cancelled call with a fixed internal error and keeps serving (M10-08c round 2)`() {
+        val world = AccessToolsWorld(providerFails = kotlinx.coroutines.CancellationException("cancelled: password=hunter2 amqps://svc:hunter2@broker"))
+        val lines = listOf(
+            """{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"${AccessToolsWorld.SUMMARY}","arguments":{"profile":"prod-eu"}}}""",
+            """{"jsonrpc":"2.0","id":8,"method":"ping"}""",
+        ).joinToString("\n") + "\n"
+        val out = ByteArrayOutputStream()
+        // A timeout so a dead loop fails fast instead of hanging; a thrown CancellationException fails the test at once.
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(20)) {
+            world.server.runStdio(ByteArrayInputStream(lines.toByteArray(Charsets.UTF_8)), PrintStream(out))
+        }
+        val answers = out.toString(Charsets.UTF_8).lines().filter { it.isNotBlank() }
+        assertEquals(2, answers.size, "the cancelled call is answered and the next line is served: $answers")
+        val first = json.parseToJsonElement(answers[0]).jsonObject
+        val error = first["error"]?.jsonObject ?: throw AssertionError("expected a JSON-RPC error: ${answers[0]}")
+        assertEquals(-32603, error["code"]?.jsonPrimitive?.content?.toInt())
+        assertEquals("Request cancelled", error["message"]?.jsonPrimitive?.content)
+        val id = first["id"]
+        assertTrue(id == null || id is kotlinx.serialization.json.JsonNull, "id is null: ${answers[0]}")
+        assertFalse(answers[0].contains("hunter2") || answers[0].contains("cancelled:"), "no exception text: ${answers[0]}")
+        val ping = json.parseToJsonElement(answers[1]).jsonObject
+        assertEquals(8, ping["id"]?.jsonPrimitive?.content?.toInt())
+        assertTrue(ping["error"] == null || ping["error"] is kotlinx.serialization.json.JsonNull, "ping is answered normally: ${answers[1]}")
+    }
+
+    @Test
     fun `browse stream returns paged messages and bounds`() {
         repo.add(
             ConnectionProfile(
