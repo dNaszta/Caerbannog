@@ -10,8 +10,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** One queue the picker of the Clients tab offers. The UI maps it to its own option type. */
-data class ClientsQueueChoice(val vhost: String, val name: String)
+/**
+ * One queue or stream the picker of the Clients tab offers. The UI maps it to its own option type. M10-07: [kind] says which; the default [ClientsTargetKind.Queue] keeps every
+ * existing call site compiling. A super stream partition is a plain stream and is offered as its own entry.
+ */
+data class ClientsQueueChoice(val vhost: String, val name: String, val kind: ClientsTargetKind = ClientsTargetKind.Queue)
 
 /**
  * The queues the "One queue or stream" picker offers, read by the Clients tab itself through the

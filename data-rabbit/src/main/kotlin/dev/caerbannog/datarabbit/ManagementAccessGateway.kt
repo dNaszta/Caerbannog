@@ -3,6 +3,7 @@ package dev.caerbannog.datarabbit
 import dev.caerbannog.core.access.AccessGateway
 import dev.caerbannog.core.access.AccessResult
 import dev.caerbannog.core.access.ClientConnection
+import dev.caerbannog.core.access.StreamClientsRead
 import dev.caerbannog.core.access.ClientsColumns
 import dev.caerbannog.core.access.ClientsLimits
 import dev.caerbannog.core.access.ConnectionPage
@@ -109,6 +110,12 @@ internal class ManagementAccessGateway(
                 else QueuePublishers.Told(rows.values.toList(), cut = exchanges.size > ClientsLimits.MAX_PUBLISHER_EXCHANGES),
             )
         }
+
+    /**
+     * M10-07 (test developer, COMPILE-ONLY STUB: answers Unreachable and sends nothing; built in step 3). Contract: [AccessGateway.streamClients] through the existing
+     * [ManagementStreamCatalog] (publishers of the stream, consumers of the vhost filtered to the stream; GET only), every text of a row through `SecretGuard.redactAll` with [heldSecret].
+     */
+    override suspend fun streamClients(vhost: String, stream: String): AccessResult<StreamClientsRead> = AccessResult.Unreachable
 
     /** Continues with the value of a loaded result and passes every other answer on unchanged: a `when` over the sealed type, so no branch can throw. */
     private suspend fun <T, R> AccessResult<T>.andThen(next: suspend (T) -> AccessResult<R>): AccessResult<R> = when (this) {

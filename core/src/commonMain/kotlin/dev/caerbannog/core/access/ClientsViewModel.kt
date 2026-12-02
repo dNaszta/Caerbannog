@@ -142,6 +142,12 @@ class ClientsViewModel(
         readPublishersNow()
     }
 
+    /**
+     * M10-07 (STUB): [ClientsMode.Queue] with a STREAM as the target: [ClientsState.stream] (Loading, then Rows or PluginMissing), [ClientsState.queue] null. One `streamClients` call per load while
+     * shown (inside the existing load cycle, no second timer); none in By user mode, none while the tab is hidden. Choosing a queue clears the stream and the other way round.
+     */
+    fun chooseStream(vhost: String, stream: String) = onScope { }
+
     /** Back to [ClientsMode.ByUser]. */
     fun showUsers() = onScope {
         mode = ClientsMode.ByUser

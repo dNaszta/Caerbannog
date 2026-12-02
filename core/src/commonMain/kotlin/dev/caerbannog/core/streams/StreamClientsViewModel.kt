@@ -307,10 +307,10 @@ class StreamClientsViewModel(
 }
 
 // A broker row whose connection details are still `{}` (a client that has just attached): nothing in it can be trusted yet.
-private fun PublisherRow.isSettling(): Boolean = connectionName.isEmpty()
+internal fun PublisherRow.isSettling(): Boolean = connectionName.isEmpty()
 
 // Also a row for which the broker sent no lag: a number nobody reported is never shown as 0 or as Caught up (M2-17c).
-private fun ConsumerRow.isSettling(): Boolean = connectionName.isEmpty() || offsetLag == null
+internal fun ConsumerRow.isSettling(): Boolean = connectionName.isEmpty() || offsetLag == null
 
 // The lag of a settled row; `null` exactly when [isSettling], so a missing number cannot reach a status or a text.
 private fun ConsumerRow.settledLag(): Long? = if (isSettling()) null else offsetLag

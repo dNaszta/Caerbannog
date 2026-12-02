@@ -235,6 +235,9 @@ internal class GuardedAccessGateway(
 
     override suspend fun queuePublishers(vhost: String, queue: String): dev.caerbannog.core.access.AccessResult<dev.caerbannog.core.access.QueuePublishers> =
         if (isCurrent()) inner.queuePublishers(vhost, queue) else dev.caerbannog.core.access.AccessResult.Unreachable
+
+    override suspend fun streamClients(vhost: String, stream: String): dev.caerbannog.core.access.AccessResult<dev.caerbannog.core.access.StreamClientsRead> =
+        if (isCurrent()) inner.streamClients(vhost, stream) else dev.caerbannog.core.access.AccessResult.Unreachable
 }
 
 internal class GuardedQueueMessageInspector(

@@ -64,6 +64,18 @@ object ClientsPresenter {
         )
     }
 
+    /**
+     * M10-07 (STUB): the MQTT clients among [connections] (protocol starts with `MQTT`, case-insensitive), the user filter applied (case-insensitive substring of the user, blank keeps all),
+     * sorted by user then label (case-insensitive, then as written). Label: the client id, else the socket name.
+     */
+    fun mqttClients(connections: List<ClientConnection>, userFilter: String): List<MqttClientView> = emptyList()
+
+    /**
+     * M10-07 (STUB): the rows of a stream as display text. Rows keep the broker's order. The user filter (case-insensitive substring of the RAW user) applies to publishers and consumers;
+     * a row without a known user (settling, or no user) is kept only by a blank filter. Settling rows use the shared `isSettling()` of the stream screen.
+     */
+    fun streamRows(read: StreamClientsRead.Rows, userFilter: String): StreamClientsView.Rows = StreamClientsView.Rows(emptyList(), emptyList())
+
     private fun row(connection: ClientConnection, opened: String?): ConnectionRowView = ConnectionRowView(
         connection = connection,
         label = connection.connectionName ?: ClientsTexts.NO_NAME,

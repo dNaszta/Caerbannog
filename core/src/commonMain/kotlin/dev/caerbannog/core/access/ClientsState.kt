@@ -152,8 +152,12 @@ data class ClientsState(
     val readCutNotice: String? = null,
     /** [ClientsTexts.consumersCut] when the consumer answer was bounded; null otherwise. */
     val consumersCutNotice: String? = null,
-    /** Set in [ClientsMode.Queue]. */
+    /** Set in [ClientsMode.Queue] when a queue is the target. */
     val queue: QueueView? = null,
+    /** M10-07: set in [ClientsMode.Queue] when a stream is the target (then [queue] is null); null otherwise. */
+    val stream: StreamTargetView? = null,
+    /** M10-07: the MQTT clients (connections whose protocol starts with `MQTT`) in [ClientsMode.ByUser], user filter applied, sorted by user then label (case-insensitive); empty otherwise. */
+    val mqtt: List<MqttClientView> = emptyList(),
     /** [AccessTexts.RETRY] after a failure, an unreadable list or a lost link; else null. */
     val action: String? = null,
     val stale: Boolean = false,
