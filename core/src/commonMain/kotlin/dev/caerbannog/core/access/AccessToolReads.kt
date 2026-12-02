@@ -43,8 +43,8 @@ object AccessToolTexts {
 
     fun unknownAction(asked: String?): String = "Unknown action '${asked.orEmpty()}'. Allowed: publish, read, configure."
 
-    /** "Profile 'x' not found"; the name is the agent's own input, cut to [AccessToolLimits.MAX_PROFILE_ECHO] characters. */
-    fun profileNotFound(name: String): String = "Profile '${name.take(AccessToolLimits.MAX_PROFILE_ECHO)}' not found"
+    /** "Profile 'x' not found"; the name is the agent's own input: redacted whole first (a secret across the cut is still caught), then cut to [AccessToolLimits.MAX_PROFILE_ECHO] characters. */
+    fun profileNotFound(name: String): String = "Profile '${SecretGuard.redact(name).text.take(AccessToolLimits.MAX_PROFILE_ECHO)}' not found"
 
     /** "counts cover the first N connections" (the connection read was cut). */
     fun readNote(read: Int): String = "counts cover the first $read connections"

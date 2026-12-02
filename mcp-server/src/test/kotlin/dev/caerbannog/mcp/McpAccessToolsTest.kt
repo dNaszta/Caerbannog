@@ -146,7 +146,7 @@ class McpAccessToolsTest {
     @Test
     fun `an echoed check field longer than 255 characters is rejected as bad input, so the output cap can never be reached by input (M10-08c)`() {
         // Finding for the brief item 2: Hit.checked echoes name/routingKey, but validateCheck rejects every echoed field above AccessLimits.MAX_NAME (255) before any connection.
-        // OUTPUT_TOO_LARGE in McpAccessTools.capped is therefore unreachable; the senior developer deletes the branch (the trim of lists stays).
+        // The too-large branch in McpAccessTools.capped was therefore unreachable and is deleted (the trim of lists stays).
         for (field in listOf("name", "routingKey", "vhost", "user")) {
             val world = checkWorld()
             val args = """{"profile":"prod-eu","action":"publish","name":"ex.orders","$field":"${"r".repeat(150_000)}"}"""
