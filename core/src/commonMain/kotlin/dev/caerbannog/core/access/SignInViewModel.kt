@@ -166,7 +166,7 @@ class SignInViewModel(
         }
         val vhosts = ask(src) { src.access.virtualHosts() } ?: return
         if (vhosts is AccessResult.NotAuthorised) return refused()
-        val plugin = if (who.tags.any { it in PLUGIN_TAGS }) ask(src) { src.access.plugins() } ?: return else null
+        val plugin = if (AccessTagRules.canReadPlugins(who.tags)) ask(src) { src.access.plugins() } ?: return else null
 
         read = Read(who, vhosts, plugin)
         locked = false
@@ -259,8 +259,4 @@ class SignInViewModel(
             data.vhosts !is AccessResult.Loaded || banners.stale || banners.any
 
     private fun notEncrypted(): String? = notEncryptedNote(context.value)
-
-    private companion object {
-        val PLUGIN_TAGS: Set<String> = setOf("administrator", "monitoring")
-    }
 }

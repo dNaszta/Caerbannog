@@ -231,7 +231,7 @@ class PermissionsViewModel(
             else -> return false
         }
         // The tags decide the lock and no permission request is sent (nothing is guessed from other calls).
-        if (ADMINISTRATOR !in user.tags) return lock(user.name)
+        if (!AccessTagRules.canReadPermissions(user.tags)) return lock(user.name)
         locked = false
         lockedUser = null
         who = user
@@ -281,7 +281,7 @@ class PermissionsViewModel(
         }
     }
 
-    private fun isTokenAdministrator(user: WhoAmI): Boolean = !user.isInternalUser && ADMINISTRATOR in user.tags
+    private fun isTokenAdministrator(user: WhoAmI): Boolean = !user.isInternalUser && AccessTagRules.canReadPermissions(user.tags)
 
     private suspend fun readChosen(src: StreamSource) {
         val user = chosen
@@ -460,7 +460,6 @@ class PermissionsViewModel(
     private fun matchesVhost(row: PermissionRow): Boolean = matchesVhost(row.vhost)
 
     private companion object {
-        const val ADMINISTRATOR = "administrator"
         val BY_NAME: Comparator<String> = compareBy<String, String>(String.CASE_INSENSITIVE_ORDER) { it }.thenBy { it }
     }
 }
