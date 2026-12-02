@@ -84,11 +84,11 @@ class ClientsPresenterStreamTest {
     }
 
     @Test
-    fun `broker order is kept and the filter drops rows without a known user`() {
+    fun `broker order is kept, the filter drops settled rows without a user and keeps settling rows`() {
         val input = read(
-            publishers = listOf(FakeStreamCatalog.publisher("z", user = "svc-x"), FakeStreamCatalog.publisher("a", user = "svc-y", publisherId = 1), FakeStreamCatalog.publisher("m", connectionName = "", user = null, publisherId = 2)),
+            publishers = listOf(FakeStreamCatalog.publisher("z", user = "svc-x"), FakeStreamCatalog.publisher("a", user = "svc-y", publisherId = 1), FakeStreamCatalog.publisher("m", connectionName = "", user = null, publisherId = 2), FakeStreamCatalog.publisher("n", user = null, publisherId = 3)),
         )
-        assertEquals(listOf("z", "a", "m"), ClientsPresenter.streamRows(input, "").publishers.map { it.reference }, "not sorted")
-        assertEquals(listOf("a"), ClientsPresenter.streamRows(input, "Y").publishers.map { it.reference })
+        assertEquals(listOf("z", "a", "m", "n"), ClientsPresenter.streamRows(input, "").publishers.map { it.reference }, "not sorted")
+        assertEquals(listOf("a", "m"), ClientsPresenter.streamRows(input, "Y").publishers.map { it.reference }, "settling \"m\" stays, settled no-user \"n\" goes")
     }
 }

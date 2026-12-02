@@ -1938,13 +1938,19 @@ class AccessViewSteps {
     @When("I open the queue picker of the Clients tab")
     fun iOpenTheQueuePicker() {
         val connection = need(held, "no connection is held")
-        val own = profiles.getValue(connection).virtualHost // the picker reads the held connection's own virtual host
-        for (queue in declaredQueues) gateway.topologyOf(connection).addQueue(QueueRow(queue, own, "quorum", 0, 0, 0, null, emptyList(), emptyList(), null, "running"))
-        for (stream in declaredStreams) gateway.catalogOf(connection).addStream(FakeStreamCatalog.stream(stream, own))
+        seedPickerCatalogs(connection)
         val loader = ClientsQueueLoader(active, test.backgroundScope).also { pickerLoader = it }
         settle()
         loader.open()
         settle()
+    }
+
+    // Fixture setup, not behaviour: the Background declares its queue and stream on "/", but the picker reads the held profile's OWN virtual host (HOME_VHOST), so the declared names are
+    // put into the fake topology and stream catalogs under that host. The host chip is M10-06c.
+    private fun seedPickerCatalogs(connection: String) {
+        val own = profiles.getValue(connection).virtualHost
+        for (queue in declaredQueues) gateway.topologyOf(connection).addQueue(QueueRow(queue, own, "quorum", 0, 0, 0, null, emptyList(), emptyList(), null, "running"))
+        for (stream in declaredStreams) gateway.catalogOf(connection).addStream(FakeStreamCatalog.stream(stream, own))
     }
 
     @Then("I see the publisher with its connection and the user {string}")

@@ -136,6 +136,8 @@ class ClientsViewModelStreamTest {
         s.chooseStream()
         assertEquals(StreamClientsView.PluginMissing(StreamClientsTexts.PLUGIN_MISSING), s.state.stream?.clients)
         assertEquals(ClientsScreen.Loaded, s.state.screen)
+        assertFalse(s.state.screen is ClientsScreen.Failed, "a missing plugin is not a failure")
+        assertNull(s.state.action, "no retry action: there is nothing to retry")
         assertNull(s.state.readErrorBanner); assertNull(s.state.refusalBanner); assertNull(s.state.connectionBanner, "a missing plugin is a fact of the broker, not a failure")
         assertTrue(s.shown().contains(StreamClientsTexts.PLUGIN_MISSING), "the sentence is in the copied text:\n${s.shown()}")
         // the queue mode and By user stay usable
@@ -272,7 +274,7 @@ class ClientsViewModelStreamTest {
     // ---------------------------------------------------------------- the user filter
 
     @Test
-    fun `the user filter narrows publishers and consumers, ignores case, keeps rows without a known user out and asks the broker nothing`() = runTest {
+    fun `the user filter narrows publishers and consumers, ignores case, drops settled rows without a user, keeps settling rows, and asks the broker nothing`() = runTest {
         val s = ClientsHarness(this)
         s.access.setStreamClients(
             vhost, stream,
@@ -280,10 +282,13 @@ class ClientsViewModelStreamTest {
                 FakeStreamCatalog.publisher("a", user = "svc-events"),
                 FakeStreamCatalog.publisher("b", user = "svc-other", publisherId = 1),
                 FakeStreamCatalog.publisher("c", connectionName = "", user = null, publisherId = 2),
+                FakeStreamCatalog.publisher("d", user = null, publisherId = 3),
             ),
             consumers = listOf(
                 FakeStreamCatalog.consumer("x", offset = 1, lastOffset = 2, user = "SVC-EVENTS"),
                 FakeStreamCatalog.consumer("y", offset = 1, lastOffset = 2, user = "svc-other", subscriptionId = 1),
+                FakeStreamCatalog.consumer("z", offset = 1, lastOffset = 2, offsetLag = null, user = null, subscriptionId = 2),
+                FakeStreamCatalog.consumer("w", offset = 1, lastOffset = 2, user = null, subscriptionId = 3),
             ),
         )
         s.open()
@@ -291,13 +296,14 @@ class ClientsViewModelStreamTest {
         s.forgetRequests()
         s.vm.setUserFilter("  Events ")
         s.settle()
-        assertEquals(listOf("a"), s.rows().publishers.map { it.reference })
-        assertEquals(listOf("x"), s.rows().consumers.map { it.name })
+        assertEquals(listOf("a", "c"), s.rows().publishers.map { it.reference }, "the settling publisher stays (its user is not known yet), the settled no-user one goes")
+        assertEquals(StreamClientsTexts.UPDATING, s.rows().publishers.last().user, "the settling row is still shown as updating, with no extra text")
+        assertEquals(listOf("x", "z"), s.rows().consumers.map { it.name }, "same rule for consumers: settling stays, settled no-user goes")
         assertEquals(emptyList(), s.requests(), "the filter is local")
         s.vm.setUserFilter("")
         s.settle()
-        assertEquals(3, s.rows().publishers.size, "a blank filter keeps every row, the settling one too")
-        assertEquals(2, s.rows().consumers.size)
+        assertEquals(4, s.rows().publishers.size, "a blank filter keeps every row")
+        assertEquals(4, s.rows().consumers.size)
     }
 
     // ---------------------------------------------------------------- the guard (gateway fake = same SecretGuard as the real gateway)

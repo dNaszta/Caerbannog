@@ -72,7 +72,7 @@ object ClientsPresenter {
 
     /**
      * M10-07 (STUB): the rows of a stream as display text. Rows keep the broker's order. The user filter (case-insensitive substring of the RAW user) applies to publishers and consumers;
-     * a row without a known user (settling, or no user) is kept only by a blank filter. Settling rows use the shared `isSettling()` of the stream screen.
+     * a SETTLED row without a user is dropped by a non-blank filter (it cannot match); a SETTLING row stays (its user is not known yet, it is shown as updating, no extra text). Settling rows use the shared `isSettling()` of the stream screen.
      */
     fun streamRows(read: StreamClientsRead.Rows, userFilter: String): StreamClientsView.Rows = StreamClientsView.Rows(emptyList(), emptyList())
 
