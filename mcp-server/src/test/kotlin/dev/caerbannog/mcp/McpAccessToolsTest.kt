@@ -120,6 +120,46 @@ class McpAccessToolsTest {
     }
 
     @Test
+    fun `a secret-shaped unknown profile name is not echoed by any of the three tools (M10-08c)`() {
+        val jwt = HostileValues.JWT
+        val bases = listOf(S to "", C to ""","action":"publish"""", L to "")
+        for ((tool, base) in bases) {
+            val r = AccessToolsWorld().call(tool, """{"profile":"${jwt.value}"$base}""")
+            assertTrue(r.isError, tool)
+            assertEquals("Profile 'hidden' not found", r.text, tool)
+            assertFalse(r.text.contains(jwt.fragment), "$tool echoed the JWT: ${r.text}")
+        }
+    }
+
+    @Test
+    fun `a secret that sits across character 200 of an unknown profile name is caught because the name is redacted before it is cut (M10-08c)`() {
+        val jwt = HostileValues.JWT
+        val name = "x".repeat(195) + jwt.value // the JWT starts at 195, the cut at 200 would keep only "eyJhb"
+        for ((tool, base) in listOf(S to "", C to ""","action":"publish"""", L to "")) {
+            val r = AccessToolsWorld().call(tool, """{"profile":"$name"$base}""")
+            assertTrue(r.isError, tool)
+            assertEquals("Profile 'hidden' not found", r.text, tool)
+            assertFalse(r.text.contains("eyJ"), "$tool echoed a piece of the JWT: ${r.text}")
+        }
+    }
+
+    @Test
+    fun `an echoed check field longer than 255 characters is rejected as bad input, so the output cap can never be reached by input (M10-08c)`() {
+        // Finding for the brief item 2: Hit.checked echoes name/routingKey, but validateCheck rejects every echoed field above AccessLimits.MAX_NAME (255) before any connection.
+        // OUTPUT_TOO_LARGE in McpAccessTools.capped is therefore unreachable; the senior developer deletes the branch (the trim of lists stays).
+        for (field in listOf("name", "routingKey", "vhost", "user")) {
+            val world = checkWorld()
+            val args = """{"profile":"prod-eu","action":"publish","name":"ex.orders","$field":"${"r".repeat(150_000)}"}"""
+            val r = world.call(C, args)
+            assertTrue(r.isError, field)
+            assertTrue(r.text.contains("'$field' is longer than 255 characters"), "$field: ${r.text.take(200)}")
+            assertFalse(r.text.contains("too large"), field)
+            assertTrue(r.text.length < 300, "the input is not echoed: ${r.text.length} characters")
+            assertEquals(emptyList(), world.providerCalls, "no connection for $field")
+        }
+    }
+
+    @Test
     fun `check rejects an unknown or missing action with the allowed ones, before any connection`() {
         for (args in listOf("""{"profile":"prod-eu","action":"purge"}""", """{"profile":"prod-eu"}""", """{"profile":"prod-eu","action":""}""", """{"profile":"prod-eu","action":7}""")) {
             val world = AccessToolsWorld()

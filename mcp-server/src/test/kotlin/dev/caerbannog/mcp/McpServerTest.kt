@@ -80,6 +80,15 @@ class McpServerTest {
     )
 
     @Test
+    fun `a cancelled tool call is rethrown and not answered as a JSON-RPC internal error (M10-08c)`() {
+        // The Access tools rethrow CancellationException (McpAccessTools lines 167 and 175), so it reaches the outer catch of handleParsedRequest.
+        val world = AccessToolsWorld(providerFails = kotlinx.coroutines.CancellationException("cancelled by the test"))
+        val request = """{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"${AccessToolsWorld.SUMMARY}","arguments":{"profile":"prod-eu"}}}"""
+        val answer = try { world.server.handleRequest(request) } catch (e: kotlinx.coroutines.CancellationException) { return }
+        org.junit.jupiter.api.Assertions.fail<Unit>("expected the CancellationException to propagate, but the server answered: $answer")
+    }
+
+    @Test
     fun `initialize handshake returns protocol version and tool capability`() {
         val req = """{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}}"""
         val resp = server.handleRequest(req)
