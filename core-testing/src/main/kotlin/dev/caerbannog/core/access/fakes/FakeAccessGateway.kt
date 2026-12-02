@@ -55,8 +55,7 @@ import java.util.concurrent.atomic.AtomicReference
  * M10-07: `streamClients(vhost, stream)` answers the rows a test put there ([setStreamClients], [addStreamPublisher], [addStreamConsumer]; a row built with an EMPTY connection name is a
  * settling row, exactly what the broker sends for a client that has just attached), every text of a row passes the SAME `SecretGuard.redactAll` with [heldSecret] as the real gateway
  * (hidden count in the result), [streamPluginMissing] answers [StreamClientsRead.PluginMissing] (a Loaded value, as the real gateway: a 404 on the top-level path), and
- * [streamClientsFailure] answers any other result. Recorded as "stream-clients:<vhost>/<stream>". [streamEndpointsFilterByUser] (default false: UNVERIFIED, M10-07 spike S-Q measures
- * it) makes a `management`-only user see the rows of its own user only. MQTT clients are plain connections: `addConnection(user, protocol = "MQTT 5-0", clientProperties = mapOf("client_id" to ...))`.
+ * [streamClientsFailure] answers any other result. Recorded as "stream-clients:<vhost>/<stream>". [streamEndpointsFilterByUser] (default true, measured by spike S-Q) makes a `management`-only user see the rows of its own user only. MQTT clients are plain connections: `addConnection(user, protocol = "MQTT 5-0", clientProperties = mapOf("client_id" to ...))`.
  */
 class FakeAccessGateway : AccessGateway {
     @Volatile var user: String = "svc-orders"
@@ -161,8 +160,8 @@ class FakeAccessGateway : AccessGateway {
     /** M10-07: when set, `streamClients` answers this (for example `NotAuthorised`, `Unexpected("HTTP 500")`). */
     @Volatile var streamClientsFailure: AccessResult<StreamClientsRead>? = null
 
-    /** M10-07: UNVERIFIED until S-Q; true makes a `management`-only user see only rows whose user is its own. A row with no user is always visible. */
-    @Volatile var streamEndpointsFilterByUser: Boolean = false
+    /** M10-07 (spike S-Q: the stream endpoints filter by user name): true makes a `management`-only user see only rows whose user is its own. A row with no user is always visible. */
+    @Volatile var streamEndpointsFilterByUser: Boolean = true
 
     private val streamRows = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Pair<List<PublisherRow>, List<ConsumerRow>>>()
 
