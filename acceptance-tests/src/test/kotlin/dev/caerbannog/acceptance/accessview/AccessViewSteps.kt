@@ -2065,7 +2065,7 @@ class AccessViewSteps {
     private fun assertDrawnClientsScreenHasNoForbiddenControl() {
         val ownEvents = dev.caerbannog.ui.access.ClientsEvents::class.java.methods.filter { !Modifier.isStatic(it.modifiers) }.map { it.name }.toSet()
         // M10-07 part B adds `chooseStream` (the stream choice of the picker); it is a choice, not an action on the broker, so it is allowed here and nothing else is.
-        assertEquals(setOf("setShown", "refreshNow", "retry", "setUserFilter", "toggleUser", "openConnection", "chooseQueue", "showUsers", "queueModeChosen"), ownEvents - "chooseStream", "the Clients tab events read, filter and navigate only")
+        assertEquals(setOf("setShown", "refreshNow", "retry", "setUserFilter", "toggleUser", "openConnection", "chooseQueue", "chooseStream", "showUsers", "queueModeChosen"), ownEvents, "the Clients tab events read, filter and navigate only")
         val forbidden = Regex("close|disconnect|stop|delete|purge|acknowledge|\\back\\b|reject|requeue|get message|consume message|kill", RegexOption.IGNORE_CASE)
         val chip = dev.caerbannog.core.connections.ConnectionControlState(
             chip = dev.caerbannog.core.connections.ConnectionChipState(

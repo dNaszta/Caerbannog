@@ -210,6 +210,19 @@ Feature: Access view, part 4: who produces and consumes, by user
     Then I see that publishers and consumers of streams are not available on this broker
     And the queue lists are still shown
 
+  @security @safety @fake-broker @m10-07
+  Scenario: The stream panel draws no control that changes anything
+    When I choose the stream "events" on "/" on the Clients tab
+    Then there is no control to close a connection or a channel
+    And there is no control to get, consume, acknowledge or purge a queue message
+
+  @security @safety @fake-broker @m10-07
+  Scenario: The MQTT section draws no control that changes anything
+    Given an MQTT client "sensor-7" connected as the user "svc-iot"
+    When I open the Clients tab of the Access view
+    Then there is no control to close a connection or a channel
+    And there is no control to get, consume, acknowledge or purge a queue message
+
   @gate-M10 @broker @m10-09
   Scenario: A real broker's clients are listed by user and nothing leaks
     Given a real broker with an AMQP consumer, an AMQP publisher, a stream publisher and an MQTT client of different users
