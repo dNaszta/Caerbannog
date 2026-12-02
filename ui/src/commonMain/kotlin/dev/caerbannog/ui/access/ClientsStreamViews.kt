@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -72,7 +73,7 @@ internal fun StreamPanel(target: StreamTargetView) {
                 StreamClientsView.Loading -> item(key = "sl") {
                     Text(LOADING_TEXT, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("clientsStreamLoading"))
                 }
-                is StreamClientsView.PluginMissing -> item(key = "sp") { StreamNote(AppIcon.Extension, clients.text, "clientsStreamPluginMissing") }
+                is StreamClientsView.PluginMissing -> item(key = "sp") { PluginMissingBlock(clients.text) }
                 is StreamClientsView.Gone -> item(key = "sg") { StreamNote(AppIcon.Info, clients.text, "clientsStreamGone") }
                 is StreamClientsView.Rows -> {
                     item(key = "pt") { PublishersTable(clients.publishers, sideways) }
@@ -93,7 +94,21 @@ private fun StreamNote(icon: AppIcon, text: String, tag: String) {
     }
 }
 
+/** `cl-noplugin`: the block of the stream screen (M2-06): secondary container, rounded, no error colour, no retry. The text is exactly the state's. */
+@Composable
+private fun PluginMissingBlock(text: String) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            ConnectionIcon(AppIcon.Extension, SmallIconSize, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.weight(1f).testTag("clientsStreamPluginMissing"))
+        }
+    }
+}
+
 private class TableColumn(val label: String, val width: Dp, val end: Boolean = false)
+
+@Composable
+private fun tableWidth(columns: List<TableColumn>): Dp = columns.fold(0.dp) { sum, c -> sum + scaled(c.width) }
 
 private val STREAM_PUBLISHER_COLUMNS = listOf(
     TableColumn(REFERENCE_HEADER, 170.dp), TableColumn(CONNECTION_HEADER, 300.dp), TableColumn(USER_HEADER, 170.dp), TableColumn(PUBLISHED_HEADER, 120.dp, end = true),
@@ -114,7 +129,7 @@ private fun PublishersTable(rows: List<StreamPublisherView>, sideways: ScrollSta
         TableHeading(PUBLISHERS_HEADING, rows.size, "clientsStreamPublishersCount")
         TableBody(columns, sideways, scrollbarTag = "clientsStreamScrollbar") {
             rows.forEachIndexed { i, p ->
-                TableRow("clientsStreamPublisherRow:$i") {
+                TableRow("clientsStreamPublisherRow:$i", columns) {
                     Cell(p.reference, columns[0], "clientsStreamPublisherReference:$i")
                     Cell(p.connection, columns[1], "clientsStreamPublisherConnection:$i", mono = true, dim = p.settling)
                     Cell(p.user, columns[2], "clientsStreamPublisherUser:$i", dim = p.settling, label = if (p.userMissing) NO_USER_LABEL else null)
@@ -132,7 +147,7 @@ private fun ConsumersTable(rows: List<StreamConsumerView>, sideways: ScrollState
         TableHeading(CONSUMERS_HEADING, rows.size, "clientsStreamConsumersCount")
         TableBody(columns, sideways, scrollbarTag = "clientsStreamScrollbar") {
             rows.forEachIndexed { i, c ->
-                TableRow("clientsStreamConsumerRow:$i") {
+                TableRow("clientsStreamConsumerRow:$i", columns) {
                     Cell(c.name, columns[0], "clientsStreamConsumerName:$i")
                     Cell(c.connection, columns[1], "clientsStreamConsumerConnection:$i", mono = true, dim = c.settling)
                     Cell(c.user, columns[2], "clientsStreamConsumerUser:$i", dim = c.settling, label = if (c.userMissing) NO_USER_LABEL else null)
@@ -151,7 +166,7 @@ internal fun MqttSection(clients: List<MqttClientView>) {
         TableHeading(MQTT_HEADING, clients.size, "clientsMqttCount")
         TableBody(MQTT_COLUMNS, sideways, scrollbarTag = null) {
             clients.forEachIndexed { i, m ->
-                TableRow("clientsMqttRow:$i") {
+                TableRow("clientsMqttRow:$i", MQTT_COLUMNS) {
                     Cell(m.user, MQTT_COLUMNS[0], "clientsMqttUser:$i")
                     Cell(m.label, MQTT_COLUMNS[1], "clientsMqttLabel:$i", mono = true)
                     Cell(m.peer.orEmpty(), MQTT_COLUMNS[2], "clientsMqttPeer:$i", mono = true)
@@ -200,7 +215,7 @@ private fun TableBody(columns: List<TableColumn>, sideways: ScrollState, scrollb
                     )
                 }
             }
-            HorizontalDivider()
+            HorizontalDivider(Modifier.width(tableWidth(columns)))
             rows()
         }
         // Every table has a visible scrollbar for mouse users; [scrollbarTag] only names it for tests.
@@ -209,10 +224,11 @@ private fun TableBody(columns: List<TableColumn>, sideways: ScrollState, scrollb
 }
 
 @Composable
-private fun TableRow(tag: String, cells: @Composable () -> Unit) {
+private fun TableRow(tag: String, columns: List<TableColumn>, cells: @Composable () -> Unit) {
     Column {
         Row(Modifier.padding(vertical = 6.dp).testTag(tag), verticalAlignment = Alignment.CenterVertically) { cells() }
-        HorizontalDivider()
+        // Inside the sideways scroll a plain divider has no width to fill, so it gets the width of the columns.
+        HorizontalDivider(Modifier.width(tableWidth(columns)))
     }
 }
 

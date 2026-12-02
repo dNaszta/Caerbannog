@@ -59,6 +59,8 @@ object NoClientsEvents : ClientsEvents {
     override fun queueModeChosen() = Unit
 }
 
-/** One queue the picker of the Clients tab offers (the host fills the list from the topology it already reads; the Clients view model does not list queues). */
-/** M10-07 part B: [kind] says queue or stream (a stream entry also carries the tag `clientsOptionStream:<vhost>:<name>` and the stream icon); default Queue keeps every call site. */
+/**
+ * One queue or stream the picker of the Clients tab offers (the host fills the list from what the Clients queue loader read; the Clients view model does not list them). M10-07 part B: [kind]
+ * says queue or stream (a stream entry also carries the tag `clientsOptionStream:<vhost>:<name>` and the stream icon); the default Queue keeps every call site.
+ */
 data class ClientsQueueOption(val vhost: String, val name: String, val kind: ClientsTargetKind = ClientsTargetKind.Queue)
