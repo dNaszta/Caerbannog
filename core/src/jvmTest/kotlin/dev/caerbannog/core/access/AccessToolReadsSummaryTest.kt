@@ -125,7 +125,7 @@ class AccessToolReadsSummaryTest {
     }
 
     @Test
-    fun `a token user's permissions come from the token and no permission is requested, even with the administrator tag`() = runTest {
+    fun `a token user's own permissions come from the token and no permission is requested, even with the administrator tag`() = runTest {
         for (tags in listOf(listOf("monitoring"), listOf("administrator"))) {
             val rig = ToolRig { internalUser = false; this.tags = tags }
             val s = rig.summary(permissions = true).ok()
@@ -133,6 +133,18 @@ class AccessToolReadsSummaryTest {
             assertEquals(AccessToolTexts.TOKEN_USER_PERMISSIONS, p.reason)
             assertTrue(rig.requests().none { it.startsWith("permissions") || it == "users" }, "asked: ${rig.requests()}")
         }
+    }
+
+    @Test
+    fun `a token administrator asking about ANOTHER user reads it, a token monitoring user gets only-administrator without a call`() = runTest {
+        val admin = ToolRig { internalUser = false; user = "ops-token"; tags = listOf("administrator"); setPermissions("svc-orders", "/orders", ".*", ".*", ".*") }
+        val p = assertIs<PermissionsPart.Readable>(admin.summary(user = "svc-orders", permissions = true).ok().permissions)
+        assertEquals("svc-orders", p.user)
+        assertTrue("permissions:svc-orders" in admin.requests())
+        val monitoring = ToolRig { internalUser = false; tags = listOf("monitoring") }
+        val n = assertIs<PermissionsPart.NotReadable>(monitoring.summary(user = "svc-other", permissions = true).ok().permissions)
+        assertEquals(AccessToolTexts.ONLY_ADMINISTRATOR, n.reason)
+        assertTrue(monitoring.requests().none { it.startsWith("permissions") })
     }
 
     @Test

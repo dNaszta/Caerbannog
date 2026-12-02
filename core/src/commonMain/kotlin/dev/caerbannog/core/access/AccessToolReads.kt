@@ -117,8 +117,19 @@ data class AccessSummary(
 /** The raw inputs of `caerbannog_check_access`; [vhost] is already the profile's virtual host when the agent gave none. [name] null or empty is the default exchange for `publish` only. */
 data class CheckRequest(val action: String?, val vhost: String, val name: String?, val routingKey: String?, val user: String?)
 
-/** [answer] holds the echoed inputs already passed through `SecretGuard.redact` (`Hit.checked`); [user], [vhost] too. [action] is `publish`, `read` or `configure`. */
-data class CheckResult(val user: String, val vhost: String, val action: String, val answer: AccessAnswer)
+/** Why the permissions of the asked user cannot be read: JSON codes `locked`, `token_user`, `no_such_user` (never `not_loaded`: nothing is loading in a tool). */
+enum class ToolPermissionsUnavailable { Locked, TokenUser, NoSuchUser }
+
+/** The result of a check: the matcher's answer, or the reason there were no permissions to check against. */
+sealed interface CheckOutcome {
+    /** [answer] is the matcher's (never `PermissionsNotReadable`); `Hit.checked` already passed `SecretGuard.redact`. */
+    data class Answered(val answer: AccessAnswer) : CheckOutcome
+
+    data class NotReadable(val reason: ToolPermissionsUnavailable) : CheckOutcome
+}
+
+/** [user], [vhost] and the echoed inputs have passed `SecretGuard.redact`. [action] is `publish`, `read` or `configure`. */
+data class CheckResult(val user: String, val vhost: String, val action: String, val outcome: CheckOutcome)
 
 // ---- clients ------------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -126,7 +137,8 @@ data class CheckResult(val user: String, val vhost: String, val action: String, 
 data class ClientsRequest(val user: String?, val queue: String?, val stream: String?, val vhost: String, val limit: Int?)
 
 /** One user: connections, channels and protocols counted over the connections read. */
-data class ClientGroup(val user: String, val connections: Int, val channels: Int, val protocols: Map<String, Int>)
+/** [consumers]: consumers of this user among the first [ClientsLimits.MAX_CONSUMERS] the broker listed; null when the consumer call failed or was refused (the tool still answers). */
+data class ClientGroup(val user: String, val connections: Int, val channels: Int, val protocols: Map<String, Int>, val consumers: Int? = null)
 
 sealed interface ClientsContent {
     /** The limit used (after the clamp). */
@@ -142,7 +154,8 @@ sealed interface ClientsContent {
 /**
  * By user. [groups]: one per user over the connections read, more connections first then name, at most [limit] ([omittedGroups]). [rows]: the connections (user then name),
  * filtered by the user filter, at most [limit] ([omittedRows] = matching rows not returned). [mqtt] is `ClientsPresenter.mqttClients` bounded by [limit] ([omittedMqtt]).
- * [readNote] only when [readCut]. [sharedNameWarning] is `ClientsTexts.SHARED_NAME_NOTICE`, only when a listed user is a shared name such as "unknown".
+ * The user filter applies to [groups], [rows] and [mqtt]; [totalConnections] and [readConnections] stay unfiltered. [consumersCut] is true when the broker's consumer list was cut at 500.
+ * [readNote] only when [readCut]. [sharedNameWarning] is `ClientsTexts.SHARED_NAME_NOTICE` whenever at least one group is listed (the tab's rule), else null.
  */
 data class ClientsByUser(
     override val limit: Int,
@@ -158,10 +171,14 @@ data class ClientsByUser(
     val omittedRows: Int,
     val mqtt: List<MqttClientView>,
     val omittedMqtt: Int,
+    val consumersCut: Boolean,
     val sharedNameWarning: String?,
 ) : ClientsContent
 
-/** One queue. [found] false: `queuePublishers` answered NotFound. [publishersAvailable] false: `PublishersUnknown` ([publishers] empty, [publishersNote] set). */
+/**
+ * One queue; the user filter applies to [consumers] and [publishers]. [found] false: `queuePublishers` answered NotFound. [publishersAvailable] false: `PublishersUnknown`, or the read failed,
+ * was refused or unreachable (never a tool failure): [publishers] empty, [publishersNote] = `ClientsTexts.PUBLISHERS_UNKNOWN`.
+ */
 data class ClientsQueue(
     override val limit: Int,
     override val ownConnectionsOnly: Boolean,
@@ -175,20 +192,25 @@ data class ClientsQueue(
     val publishersNote: String?,
 ) : ClientsContent
 
-/** One stream: [view] is `StreamClientsView.Rows` (the presenter mapping of the tab), `PluginMissing` or `Gone`. */
+/**
+ * One stream: [view] is `StreamClientsView.Rows` (the presenter mapping of the tab, user filter applied), `PluginMissing` or `Gone`. Publishers and consumers in `Rows` are each bounded by
+ * [limit] in the broker's order; [omittedPublishers] and [omittedConsumers] count the rest (0 for the other views).
+ */
 data class ClientsStream(
     override val limit: Int,
     override val ownConnectionsOnly: Boolean,
     override val hidden: Int,
     val view: StreamClientsView,
+    val omittedPublishers: Int = 0,
+    val omittedConsumers: Int = 0,
 ) : ClientsContent
 
 /** The shaping of the three tools over one [AccessGateway]. A fresh instance per call is fine; it keeps no state. */
 class AccessToolReads(private val access: AccessGateway, private val matcher: AccessMatcher = AccessMatcher()) {
     /**
      * Calls: `whoAmI()`, `virtualHosts()`, `plugins()` only when [AccessTagRules.canReadPlugins], and with [includePermissions] `permissionsOf(user)` only when readable
-     * (token user whose target is the connection user: [AccessToolTexts.TOKEN_USER_PERMISSIONS], no call; no administrator tag: [AccessToolTexts.ONLY_ADMINISTRATOR], no call;
-     * `NotFound`: [AccessToolTexts.NO_SUCH_USER]). [user] null is the connection user. Input longer than [AccessLimits.MAX_NAME] is [AccessToolResult.BadInput].
+     * (ONE function serves summary and check, in this order: the target is the connection user and it is a token user: [AccessToolTexts.TOKEN_USER_PERMISSIONS], no call;
+     * no administrator tag: [AccessToolTexts.ONLY_ADMINISTRATOR], no call; else `permissionsOf(target)`; a token administrator asking about ANOTHER user reads it; `NotFound`: [AccessToolTexts.NO_SUCH_USER]). [user] null is the connection user. Input longer than [AccessLimits.MAX_NAME] is [AccessToolResult.BadInput].
      */
     suspend fun summary(user: String?, includePermissions: Boolean): AccessToolResult<AccessSummary> = TODO("M10-08 part A")
 

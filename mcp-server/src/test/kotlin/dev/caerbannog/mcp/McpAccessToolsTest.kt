@@ -472,6 +472,18 @@ class McpAccessToolsTest {
     }
 
     @Test
+    fun `check says no_such_user for an unknown user, with its sentence, and a token administrator reads another user`() {
+        val world = checkWorld()
+        val j = world.call(C, """{"profile":"prod-eu","action":"publish","user":"nobody","vhost":"/orders","name":"ex"}""").json
+        assertEquals("permissions_not_readable", j.str("result"))
+        assertEquals("no_such_user", j.str("reason"))
+        assertEquals(AccessToolTexts.NO_SUCH_USER, j.str("reasonText"))
+        assertFalse(j.toString().contains("not_loaded"))
+        val token = checkWorld { fake.internalUser = false }
+        assertEquals("would_match", token.call(C, publishArgs).json.str("result"), "a token administrator reads ANOTHER user")
+    }
+
+    @Test
     fun `check echoes the input through the guard and matches on the real input`() {
         for (h in HostileValues.ALL) {
             val world = checkWorld { fake.setPermissions("svc-orders", "/orders", ".*", ".*", ".*") }
@@ -501,6 +513,64 @@ class McpAccessToolsTest {
         assertEquals(AccessToolLimits.DEFAULT_LIMIT, j.arr("rows").size)
         assertEquals(2300 - AccessToolLimits.DEFAULT_LIMIT, j.int("omittedRows"))
         assertEquals(mapOf("AMQP 0-9-1" to 1200), groups[0].obj("protocols").mapValues { it.value.toString().toInt() })
+        assertEquals(false, j.bool("consumersCut"))
+        assertEquals(0, groups[0].int("consumers"), "the consumer count per user is in the group")
+    }
+
+    @Test
+    fun `a group has no consumers key when the consumer call failed, and the tool still answers`() {
+        val world = AccessToolsWorld().apply { fake.consumersFailure = AccessResult.NotAuthorised }
+        world.fake.addConnection("svc-orders")
+        val r = world.call(L, """{"profile":"prod-eu"}""")
+        assertFalse(r.isError, r.text)
+        assertFalse(r.json.arr("groups").single().o().containsKey("consumers"), "null counts are omitted")
+        assertEquals(1, r.json.arr("rows").size)
+    }
+
+    @Test
+    fun `consumersCut is true when the broker cut its consumer list`() {
+        val world = AccessToolsWorld()
+        val c = world.fake.addConnection("svc")
+        repeat(ClientsLimits.MAX_CONSUMERS + 1) { world.fake.addConsumer("q", "/", tag = "t-$it", user = "svc", connection = c) }
+        val j = world.call(L, """{"profile":"prod-eu"}""").json
+        assertEquals(true, j.bool("consumersCut"))
+        assertEquals(ClientsLimits.MAX_CONSUMERS, j.arr("groups").single().o().int("consumers"))
+    }
+
+    @Test
+    fun `stream rows are bounded by the limit with omittedPublishers and omittedConsumers`() {
+        val world = AccessToolsWorld()
+        repeat(5) { world.fake.addStreamPublisher("/orders", "events", FakeStreamCatalog.publisher("p-$it", published = 1, user = "svc", publisherId = it)) }
+        repeat(4) { world.fake.addStreamConsumer("/orders", "events", FakeStreamCatalog.consumer("c-$it", offset = 1, lastOffset = 2, user = "svc", subscriptionId = it)) }
+        val j = world.call(L, """{"profile":"prod-eu","stream":"events","vhost":"/orders","limit":2}""").json
+        assertEquals(2, j.arr("publishers").size); assertEquals(3, j.int("omittedPublishers"))
+        assertEquals(2, j.arr("consumers").size); assertEquals(2, j.int("omittedConsumers"))
+    }
+
+    @Test
+    fun `the user filter applies to the consumers and publishers of a queue and to the stream rows`() {
+        val world = AccessToolsWorld().apply { fake.detailedRates = true }
+        val c = world.fake.addConnection("svc-a")
+        world.fake.addConsumer("orders", "/orders", tag = "mine", user = "svc-a", connection = c); world.fake.addConsumer("orders", "/orders", tag = "theirs", user = "other", connection = c)
+        world.fake.bind("ex", "orders", "/orders"); world.fake.publishesTo("ex", "svc-a", "/orders"); world.fake.publishesTo("ex", "other", "/orders")
+        world.fake.addStreamPublisher("/orders", "events", FakeStreamCatalog.publisher("a", published = 1, user = "svc-a"))
+        world.fake.addStreamPublisher("/orders", "events", FakeStreamCatalog.publisher("b", published = 1, user = "other", publisherId = 1))
+        val q = world.call(L, """{"profile":"prod-eu","queue":"orders","vhost":"/orders","user":"svc"}""").json
+        assertEquals(listOf("mine"), q.arr("consumers").map { it.o().str("consumerTag") })
+        assertEquals(listOf("svc-a"), q.arr("publishers").map { it.o().str("user") })
+        val s = world.call(L, """{"profile":"prod-eu","stream":"events","vhost":"/orders","user":"svc"}""").json
+        assertEquals(listOf("a"), s.arr("publishers").map { it.o().str("reference") })
+    }
+
+    @Test
+    fun `a failed publisher read of a queue is an unavailable publisher list, not an error`() {
+        val world = AccessToolsWorld().apply { fake.publishersFailure = AccessResult.Unexpected("HTTP 500 hunter2") }
+        val c = world.fake.addConnection("svc"); world.fake.addConsumer("orders", "/orders", tag = "t", user = "svc", connection = c)
+        val r = world.call(L, """{"profile":"prod-eu","queue":"orders","vhost":"/orders"}""")
+        assertFalse(r.isError, r.text)
+        assertEquals(false, r.json.bool("publishersAvailable"))
+        assertEquals(1, r.json.arr("consumers").size)
+        assertFalse(r.text.contains("hunter2"))
     }
 
     @Test
@@ -596,7 +666,7 @@ class McpAccessToolsTest {
         val j = AccessToolsWorld().call(L, """{"profile":"prod-eu","queue":"orders","vhost":"/orders"}""").json
         assertEquals(false, j.bool("publishersAvailable"))
         assertEquals(0, j.arr("publishers").size)
-        assertTrue(j.str("publishersNote").orEmpty().isNotBlank())
+        assertEquals(ClientsTexts.PUBLISHERS_UNKNOWN, j.str("publishersNote"))
     }
 
     @Test

@@ -180,6 +180,10 @@ class McpAccessSteps {
     fun callCheck(tool: String, profile: String, user: String, action: String, vhost: String, exchange: String) =
         call(tool, """{"profile":"$profile","user":"$user","action":"$action","vhost":"$vhost","name":"$exchange"}""")
 
+    @When("the client calls {string} for {string} with the user {string}, the action {string}, the virtual host {string} and a JWT as the exchange")
+    fun callCheckJwtExchange(tool: String, profile: String, user: String, action: String, vhost: String) =
+        call(tool, """{"profile":"$profile","user":"$user","action":"$action","vhost":"$vhost","name":"${HostileValues.JWT.value}"}""")
+
     @When("the client calls {string} for {string} with the action {string}, the virtual host {string} and the exchange {string}")
     fun callCheckNoUser(tool: String, profile: String, action: String, vhost: String, exchange: String) =
         call(tool, """{"profile":"$profile","action":"$action","vhost":"$vhost","name":"$exchange"}""")

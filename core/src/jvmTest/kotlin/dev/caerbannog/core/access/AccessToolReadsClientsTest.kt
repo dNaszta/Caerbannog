@@ -154,11 +154,51 @@ class AccessToolReadsClientsTest {
     }
 
     @Test
-    fun `the shared name warning appears only when a listed user is such a name`() = runTest {
-        val shared = assertIs<ClientsByUser>(ToolRig { addConnection("unknown"); addConnection("svc-orders") }.reads.clients(req()).ok())
-        assertEquals(ClientsTexts.SHARED_NAME_NOTICE, shared.sharedNameWarning)
-        val plain = assertIs<ClientsByUser>(ToolRig { addConnection("svc-orders") }.reads.clients(req()).ok())
-        assertNull(plain.sharedNameWarning)
+    fun `the shared name warning appears whenever at least one group is listed, and not for an empty list`() = runTest {
+        for (user in listOf("unknown", "svc-orders")) {
+            val r = assertIs<ClientsByUser>(ToolRig { addConnection(user) }.reads.clients(req()).ok())
+            assertEquals(ClientsTexts.SHARED_NAME_NOTICE, r.sharedNameWarning, "for $user")
+        }
+        assertNull(assertIs<ClientsByUser>(ToolRig().reads.clients(req()).ok()).sharedNameWarning)
+        val filteredAway = assertIs<ClientsByUser>(ToolRig { addConnection("svc-orders") }.reads.clients(req(user = "nobody")).ok())
+        assertEquals(emptyList(), filteredAway.groups)
+        assertNull(filteredAway.sharedNameWarning, "no group listed")
+    }
+
+    @Test
+    fun `the user filter applies to groups, rows and MQTT, and the totals stay unfiltered`() = runTest {
+        val rig = ToolRig {
+            addConnections("svc-a", 3); addConnections("other", 5)
+            addConnection("svc-a", protocol = "MQTT 5-0", clientProperties = mapOf("client_id" to "a-1")); addConnection("other", protocol = "MQTT 5-0", clientProperties = mapOf("client_id" to "o-1"))
+        }
+        val r = assertIs<ClientsByUser>(rig.reads.clients(req(user = "SVC")).ok())
+        assertEquals(listOf("svc-a"), r.groups.map { it.user })
+        assertEquals(4, r.groups.single().connections)
+        assertTrue(r.rows.all { it.user == "svc-a" } && r.rows.size == 4)
+        assertEquals(listOf("a-1"), r.mqtt.map { it.label })
+        assertEquals(10, r.totalConnections); assertEquals(10, r.readConnections)
+    }
+
+    @Test
+    fun `a group carries the number of consumers of its user among the first 500, and null when the consumer call fails`() = runTest {
+        val rig = ToolRig {
+            val a = addConnection("svc-a"); val b = addConnection("svc-b")
+            repeat(3) { addConsumer("q", "/", tag = "a-$it", user = "svc-a", connection = a) }
+            addConsumer("q", "/", tag = "b-0", user = "svc-b", connection = b)
+        }
+        val r = assertIs<ClientsByUser>(rig.reads.clients(req()).ok())
+        assertEquals(mapOf("svc-a" to 3, "svc-b" to 1), r.groups.associate { it.user to it.consumers })
+        assertFalse(r.consumersCut)
+        for (failure in listOf(AccessResult.NotAuthorised, AccessResult.Unexpected("HTTP 500"), AccessResult.Unreachable)) {
+            val failed = ToolRig { addConnection("svc-a"); consumersFailure = failure }
+            val f = assertIs<ClientsByUser>(failed.reads.clients(req()).ok(), "for $failure")
+            assertEquals(listOf<Int?>(null), f.groups.map { it.consumers }, "counts are null, the tool still answers")
+            assertEquals(1, f.rows.size)
+        }
+        val big = ToolRig { val c = addConnection("svc"); repeat(ClientsLimits.MAX_CONSUMERS + 1) { addConsumer("q", "/", tag = "t-$it", user = "svc", connection = c) } }
+        val cut = assertIs<ClientsByUser>(big.reads.clients(req()).ok())
+        assertTrue(cut.consumersCut)
+        assertEquals(ClientsLimits.MAX_CONSUMERS, cut.groups.single().consumers)
     }
 
     @Test
@@ -239,7 +279,32 @@ class AccessToolReadsClientsTest {
         val r = assertIs<ClientsQueue>(rig.reads.clients(req(queue = "orders")).ok())
         assertFalse(r.publishersAvailable)
         assertEquals(emptyList(), r.publishers)
-        assertTrue(!r.publishersNote.isNullOrBlank(), "the note says why")
+        assertEquals(ClientsTexts.PUBLISHERS_UNKNOWN, r.publishersNote)
+    }
+
+    @Test
+    fun `the user filter applies to the consumers and the publishers of a queue`() = runTest {
+        val rig = ToolRig {
+            detailedRates = true; val c = addConnection("svc-a")
+            addConsumer("orders", "/orders", tag = "mine", user = "svc-a", connection = c); addConsumer("orders", "/orders", tag = "theirs", user = "other", connection = c)
+            bind("ex.orders", "orders", "/orders"); publishesTo("ex.orders", "svc-a", "/orders"); publishesTo("ex.orders", "other", "/orders")
+        }
+        val r = assertIs<ClientsQueue>(rig.reads.clients(req(queue = "orders", user = "svc")).ok())
+        assertEquals(listOf("mine"), r.consumers.map { it.consumerTag })
+        assertEquals(listOf("svc-a"), r.publishers.map { it.user })
+    }
+
+    @Test
+    fun `a failed, refused or unreachable publisher read does not fail the tool, the consumers are still returned`() = runTest {
+        for (failure in listOf(AccessResult.NotAuthorised, AccessResult.Unexpected("HTTP 500"), AccessResult.Unreachable)) {
+            val rig = ToolRig { val c = addConnection("svc"); addConsumer("orders", "/orders", tag = "t", user = "svc", connection = c); publishersFailure = failure }
+            val r = assertIs<ClientsQueue>(rig.reads.clients(req(queue = "orders")).ok(), "for $failure")
+            assertTrue(r.found)
+            assertEquals(1, r.consumers.size)
+            assertEquals(emptyList(), r.publishers)
+            assertFalse(r.publishersAvailable)
+            assertEquals(ClientsTexts.PUBLISHERS_UNKNOWN, r.publishersNote)
+        }
     }
 
     @Test
@@ -324,6 +389,23 @@ class AccessToolReadsClientsTest {
         }
         val view = assertIs<StreamClientsView.Rows>(assertIs<ClientsStream>(rig.reads.clients(req(stream = "events", user = "svc")).ok()).view)
         assertEquals(listOf("a"), view.publishers.map { it.reference })
+    }
+
+    @Test
+    fun `stream publishers and consumers are each bounded by the limit in the broker's order, the rest is counted`() = runTest {
+        val rig = streamRig {
+            repeat(6) { addStreamPublisher("/orders", "events", FakeStreamCatalog.publisher("p-$it", published = 1, user = "svc", publisherId = it)) }
+            repeat(3) { addStreamConsumer("/orders", "events", FakeStreamCatalog.consumer("c-$it", offset = 1, lastOffset = 2, user = "svc", subscriptionId = it)) }
+        }
+        val r = assertIs<ClientsStream>(rig.reads.clients(req(stream = "events", limit = 4)).ok())
+        val view = assertIs<StreamClientsView.Rows>(r.view)
+        assertEquals(listOf("p-0", "p-1", "p-2", "p-3"), view.publishers.map { it.reference })
+        assertEquals(2, r.omittedPublishers)
+        assertEquals(3, view.consumers.size)
+        assertEquals(0, r.omittedConsumers)
+        val one = assertIs<ClientsStream>(streamRig { addStreamConsumer("/orders", "events", FakeStreamCatalog.consumer("c", offset = 1, lastOffset = 2, user = "svc")); addStreamConsumer("/orders", "events", FakeStreamCatalog.consumer("d", offset = 1, lastOffset = 2, user = "svc", subscriptionId = 1)) }
+            .reads.clients(req(stream = "events", limit = 1)).ok())
+        assertEquals(1, one.omittedConsumers)
     }
 
     @Test

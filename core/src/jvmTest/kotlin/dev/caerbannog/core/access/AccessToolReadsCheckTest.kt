@@ -32,7 +32,7 @@ class AccessToolReadsCheckTest {
         assertEquals("svc-orders", r.user)
         assertEquals("/orders", r.vhost)
         assertEquals("publish", r.action)
-        val answer = assertIs<AccessAnswer.WouldMatch>(r.answer)
+        val answer = assertIs<AccessAnswer.WouldMatch>(r.answered())
         assertEquals(listOf(Hit(PatternKind.Write, DisplayPattern("^ex\\..*"), null, "ex.orders")), answer.hits)
         assertEquals(listOf("whoami", "permissions:svc-orders"), rig.requests(), "nothing else is sent: no publish, no read, no user list, no vhosts")
     }
@@ -40,15 +40,15 @@ class AccessToolReadsCheckTest {
     @Test
     fun `read and configure use the read and the configure pattern`() = runTest {
         val rig = admin()
-        val read = assertIs<AccessAnswer.WouldMatch>(rig.reads.check(request(action = "read", name = "q.orders")).ok().answer)
+        val read = assertIs<AccessAnswer.WouldMatch>(rig.reads.check(request(action = "read", name = "q.orders")).ok().answered())
         assertEquals(PatternKind.Read, read.hits.single().kind)
-        val configure = assertIs<AccessAnswer.WouldMatch>(rig.reads.check(request(action = "configure", name = "anything")).ok().answer)
+        val configure = assertIs<AccessAnswer.WouldMatch>(rig.reads.check(request(action = "configure", name = "anything")).ok().answered())
         assertEquals(PatternKind.Configure, configure.hits.single().kind)
     }
 
     @Test
     fun `a name the pattern does not match is no match, naming the deciding cell`() = runTest {
-        val answer = assertIs<AccessAnswer.NoMatch>(admin().reads.check(request(name = "other.orders")).ok().answer)
+        val answer = assertIs<AccessAnswer.NoMatch>(admin().reads.check(request(name = "other.orders")).ok().answered())
         assertEquals(PatternKind.Write, answer.deciding.kind)
         assertEquals("other.orders", answer.deciding.checked)
         assertFalse(answer.noRowForVhost)
@@ -56,17 +56,17 @@ class AccessToolReadsCheckTest {
 
     @Test
     fun `a virtual host without a row is no match with the no row flag`() = runTest {
-        val answer = assertIs<AccessAnswer.NoMatch>(admin().reads.check(request(vhost = "/missing")).ok().answer)
+        val answer = assertIs<AccessAnswer.NoMatch>(admin().reads.check(request(vhost = "/missing")).ok().answered())
         assertTrue(answer.noRowForVhost)
     }
 
     @Test
     fun `the empty pattern is reported by its flag and a real pattern spelled no permission is not flagged`() = runTest {
         val empty = ToolRig { user = "ops-admin"; tags = listOf("administrator"); setPermissions("svc-orders", "/orders", ".*", "", ".*") }
-        val none = assertIs<AccessAnswer.NoMatch>(empty.reads.check(request()).ok().answer)
+        val none = assertIs<AccessAnswer.NoMatch>(empty.reads.check(request()).ok().answered())
         assertTrue(none.deciding.pattern.noPermission, "the empty pattern is no permission")
         val spelled = ToolRig { user = "ops-admin"; tags = listOf("administrator"); setPermissions("svc-orders", "/orders", ".*", "no permission", ".*") }
-        val match = assertIs<AccessAnswer.WouldMatch>(spelled.reads.check(request(name = "no permission")).ok().answer)
+        val match = assertIs<AccessAnswer.WouldMatch>(spelled.reads.check(request(name = "no permission")).ok().answered())
         val hit = match.hits.single()
         assertEquals("no permission", hit.pattern.text)
         assertFalse(hit.pattern.noPermission, "a pattern that is spelled like the words is a pattern; only the flag tells")
@@ -75,7 +75,7 @@ class AccessToolReadsCheckTest {
     @Test
     fun `a pattern the guard hid is unreadable, never a regular expression`() = runTest {
         val rig = ToolRig { user = "ops-admin"; tags = listOf("administrator"); setPermissions("svc-orders", "/orders", ".*", HostileValues.JWT.value, ".*") }
-        val answer = assertIs<AccessAnswer.UnreadablePattern>(rig.reads.check(request()).ok().answer)
+        val answer = assertIs<AccessAnswer.UnreadablePattern>(rig.reads.check(request()).ok().answered())
         assertEquals(PatternKind.Write, answer.kind)
     }
 
@@ -86,30 +86,44 @@ class AccessToolReadsCheckTest {
         val rig = ToolRig { user = "svc-orders"; tags = listOf("administrator"); setPermissions("svc-orders", "/orders", ".*", "^ex\\..*", ".*") }
         val r = rig.reads.check(request(user = null)).ok()
         assertEquals("svc-orders", r.user)
-        assertIs<AccessAnswer.WouldMatch>(r.answer)
+        assertIs<AccessAnswer.WouldMatch>(r.answered())
         assertEquals(listOf("whoami", "permissions:svc-orders"), rig.requests())
     }
 
     @Test
     fun `without the administrator tag the permissions are not readable and no permission call goes out`() = runTest {
         val rig = ToolRig { tags = listOf("monitoring") }
-        val answer = assertIs<AccessAnswer.PermissionsNotReadable>(rig.reads.check(request()).ok().answer)
-        assertEquals(PermissionsUnavailable.Locked, answer.reason)
+        assertEquals(CheckOutcome.NotReadable(ToolPermissionsUnavailable.Locked), rig.reads.check(request()).ok().outcome)
         assertEquals(listOf("whoami"), rig.requests())
     }
 
     @Test
     fun `a token user is not readable as token user and no permission call goes out`() = runTest {
         val rig = ToolRig { internalUser = false; tags = listOf("monitoring") }
-        val answer = assertIs<AccessAnswer.PermissionsNotReadable>(rig.reads.check(request(user = null)).ok().answer)
-        assertEquals(PermissionsUnavailable.TokenUser, answer.reason)
+        assertEquals(CheckOutcome.NotReadable(ToolPermissionsUnavailable.TokenUser), rig.reads.check(request(user = null)).ok().outcome)
         assertEquals(listOf("whoami"), rig.requests())
     }
 
     @Test
-    fun `a user the broker does not know has nothing to check against`() = runTest {
-        val answer = assertIs<AccessAnswer.PermissionsNotReadable>(admin().reads.check(request(user = "nobody")).ok().answer)
-        assertEquals(PermissionsUnavailable.NotLoaded, answer.reason)
+    fun `a user the broker does not know is no such user, never not loaded`() = runTest {
+        assertEquals(CheckOutcome.NotReadable(ToolPermissionsUnavailable.NoSuchUser), admin().reads.check(request(user = "nobody")).ok().outcome)
+    }
+
+    @Test
+    fun `a token administrator asking about ANOTHER user reads that user's permissions`() = runTest {
+        val rig = ToolRig { internalUser = false; user = "ops-token"; tags = listOf("administrator"); setPermissions("svc-orders", "/orders", ".*", "^ex\\..*", ".*") }
+        assertIs<AccessAnswer.WouldMatch>(rig.reads.check(request(user = "svc-orders")).ok().answered())
+        assertEquals(listOf("whoami", "permissions:svc-orders"), rig.requests())
+        val own = ToolRig { internalUser = false; user = "ops-token"; tags = listOf("administrator") }
+        assertEquals(CheckOutcome.NotReadable(ToolPermissionsUnavailable.TokenUser), own.reads.check(request(user = "ops-token")).ok().outcome)
+        assertEquals(listOf("whoami"), own.requests(), "its own name: no call")
+    }
+
+    @Test
+    fun `a token user without the administrator tag asking about another user gets only-administrator and no call`() = runTest {
+        val rig = ToolRig { internalUser = false; tags = listOf("monitoring") }
+        assertEquals(CheckOutcome.NotReadable(ToolPermissionsUnavailable.Locked), rig.reads.check(request(user = "svc-other")).ok().outcome)
+        assertEquals(listOf("whoami"), rig.requests())
     }
 
     // ---------------------------------------------------------------- validation BEFORE any call
@@ -168,7 +182,7 @@ class AccessToolReadsCheckTest {
         for (h in HostileValues.ALL) {
             val rig = ToolRig { user = "ops-admin"; tags = listOf("administrator"); setPermissions("svc-orders", "/orders", ".*", ".*", ".*") }
             val r = rig.reads.check(request(name = h.value, routingKey = h.value)).ok()
-            val answer = assertIs<AccessAnswer.WouldMatch>(r.answer)
+            val answer = assertIs<AccessAnswer.WouldMatch>(r.answered())
             assertTrue(answer.hits.all { it.checked == SecretGuard.HIDDEN }, "checked echoes the input through the guard: ${answer.hits}")
             assertFalse(r.toString().contains(h.fragment), "${h.value} leaked into $r")
         }
