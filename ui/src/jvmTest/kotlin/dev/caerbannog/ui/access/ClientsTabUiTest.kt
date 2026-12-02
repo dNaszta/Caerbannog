@@ -77,6 +77,7 @@ class ClientsTabUiTest {
         override fun toggleUser(user: String) { calls += "toggle:$user" }
         override fun openConnection(name: String?) { calls += "open:$name" }
         override fun chooseQueue(vhost: String, queue: String) { calls += "queue:$vhost:$queue" }
+        override fun chooseStream(vhost: String, stream: String) { calls += "stream:$vhost:$stream" }
         override fun showUsers() { calls += "users" }
         override fun queueModeChosen() { calls += "queueMode" }
     }
@@ -460,7 +461,7 @@ class ClientsTabUiTest {
     @Test
     fun `the events of the tab read, filter and navigate, nothing else`() {
         val names = ClientsEvents::class.java.methods.filter { !Modifier.isStatic(it.modifiers) }.map { it.name }.toSet()
-        assertEquals(setOf("setShown", "refreshNow", "retry", "setUserFilter", "toggleUser", "openConnection", "chooseQueue", "showUsers", "queueModeChosen"), names, "a new event needs the architect")
+        assertEquals(setOf("setShown", "refreshNow", "retry", "setUserFilter", "toggleUser", "openConnection", "chooseQueue", "chooseStream", "showUsers", "queueModeChosen"), names, "a new event needs the architect")
     }
 
     // ---------------------------------------------------------------- narrow window, big font

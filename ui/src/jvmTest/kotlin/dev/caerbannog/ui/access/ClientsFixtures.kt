@@ -12,6 +12,11 @@ import dev.caerbannog.core.access.PublisherRowView
 import dev.caerbannog.core.access.PublishersView
 import dev.caerbannog.core.access.QueueConsumer
 import dev.caerbannog.core.access.QueueView
+import dev.caerbannog.core.access.StreamClientsRead
+import dev.caerbannog.core.access.StreamClientsView
+import dev.caerbannog.core.access.StreamTargetView
+import dev.caerbannog.core.access.ClientsTargetKind
+import dev.caerbannog.core.connections.fakes.FakeStreamCatalog
 import dev.caerbannog.core.access.SecretGuard
 import dev.caerbannog.core.access.UserGroupView
 import dev.caerbannog.core.connections.ConnectionNotes
@@ -28,10 +33,10 @@ internal object ClientsFixtures {
     private const val HOUR = 3_600_000L
     private const val DAY = 24 * HOUR
 
-    private fun conn(user: String, name: String, label: String?, product: String? = "Java client", channels: Int = 1, connectedAgo: Long? = 3 * HOUR) = ClientConnection(
-        user = user, name = name, vhost = "/", node = "rabbit@node-1", peer = name.substringBefore(" ->"), protocol = "AMQP 0-9-1", state = "running", channels = channels, tls = true,
+    private fun conn(user: String, name: String, label: String?, product: String? = "Java client", channels: Int = 1, connectedAgo: Long? = 3 * HOUR, protocol: String = "AMQP 0-9-1", clientId: String? = null, tls: Boolean = true) = ClientConnection(
+        user = user, name = name, vhost = "/", node = "rabbit@node-1", peer = name.substringBefore(" ->"), protocol = protocol, state = "running", channels = channels, tls = tls,
         authMechanism = "PLAIN", connectedAtMillis = connectedAgo?.let { NOW - it }, product = product, version = if (product == null) null else "5.20", platform = if (product == null) null else "Linux",
-        connectionName = label,
+        connectionName = label, clientId = clientId,
     )
 
     val billing1 = conn("svc-billing", "10.0.4.21:51234 -> 10.0.0.5:5671", "billing-worker-1", connectedAgo = 2 * DAY)
@@ -149,9 +154,75 @@ internal object ClientsFixtures {
 
     val queues: List<ClientsQueueOption> = listOf(ClientsQueueOption("/orders", "orders"), ClientsQueueOption("/orders", "billing"), ClientsQueueOption("/", "events"))
 
+    // ---------------------------------------------------------------- M10-07 part B: stream rows and MQTT clients (built through the real presenter)
+
+    private const val ORDERS_CONN = "10.0.4.21:51234 -> 10.0.0.5:5551"
+    private const val BILLING_CONN = "10.0.5.14:38812 -> 10.0.0.5:5551"
+
+    /** `cl-stream`: a settled publisher, a settling one (no connection yet), a settled one with no user; consumers: settled, settling (no lag), settled with no user. */
+    val streamRead = StreamClientsRead.Rows(
+        publishers = listOf(
+            FakeStreamCatalog.publisher("checkout-1", published = 48_100, connectionName = ORDERS_CONN, user = "svc-orders"),
+            FakeStreamCatalog.publisher(null, published = 0, connectionName = "", user = null),
+            FakeStreamCatalog.publisher("audit-9", published = 7, connectionName = "10.0.9.3:52901 -> 10.0.0.5:5551", user = null),
+        ),
+        consumers = listOf(
+            FakeStreamCatalog.consumer("billing", offset = 48_299, lastOffset = 48_300, connectionName = BILLING_CONN, user = "svc-billing"),
+            FakeStreamCatalog.consumer("late", offset = 0, lastOffset = 0, offsetLag = null, connectionName = BILLING_CONN, user = "svc-billing"),
+            FakeStreamCatalog.consumer("analytics", offset = 47_950, lastOffset = 48_300, connectionName = "10.0.9.3:52901 -> 10.0.0.5:5551", user = null),
+        ),
+        hidden = 0,
+    )
+
+    private fun streamFrame(clients: StreamClientsView) = base.copy(
+        mode = ClientsMode.Queue, totalLine = null, sharedNameNotice = null, stream = StreamTargetView("/", "orders-events", clients),
+    )
+
+    val streamRows: ClientsState = streamFrame(ClientsPresenter.streamRows(streamRead, ""))
+    val streamLoading: ClientsState = streamFrame(StreamClientsView.Loading)
+
+    /** `cl-noplugin`: the one sentence of the constant, neutral, no banner, no retry. */
+    val streamPluginMissing: ClientsState = streamFrame(StreamClientsView.PluginMissing(StreamClientsTexts.PLUGIN_MISSING))
+
+    /** A deleted stream: the one sentence, neutral, no banner, no retry. */
+    val streamGone: ClientsState = streamFrame(StreamClientsView.Gone(StreamClientsTexts.STREAM_GONE))
+
+    /** A stream with no publisher and no consumer: two empty tables with a count of 0. */
+    val streamEmpty: ClientsState = streamFrame(ClientsPresenter.streamRows(StreamClientsRead.Rows(emptyList(), emptyList(), 0), ""))
+
+    /** A long reference, connection and user, for the narrow checks of the tables. */
+    val streamLong: ClientsState = streamFrame(
+        ClientsPresenter.streamRows(
+            StreamClientsRead.Rows(
+                listOf(FakeStreamCatalog.publisher("a-very-long-publisher-reference-name-0001", published = 1_234_567_890, connectionName = "10.200.100.250:65535 -> 10.200.100.5:5551", user = "svc-with-a-long-user-name")),
+                listOf(FakeStreamCatalog.consumer("a-very-long-consumer-name-0001", offset = 1_234_567_890, lastOffset = 1_234_567_891, connectionName = "10.200.100.250:65534 -> 10.200.100.5:5551", user = "svc-with-a-long-user-name")),
+                0,
+            ),
+            "",
+        ),
+    )
+
+    /** `cl-mqtt`: two MQTT 5 clients of one user, TLS, and one plain MQTT 3.1.1 client; they stay in the user groups too. */
+    private val mqttConnections: List<ClientConnection> = listOf(
+        conn("svc-telemetry", "10.0.12.4:49822 -> 10.0.0.5:8883", null, product = null, protocol = "MQTT 5-0", clientId = "sensor-gw-1"),
+        conn("svc-telemetry", "10.0.12.5:49830 -> 10.0.0.5:8883", null, product = null, protocol = "MQTT 5-0", clientId = "sensor-gw-2"),
+        conn("legacy", "10.0.13.9:41000 -> 10.0.0.5:1883", null, product = null, protocol = "MQTT 3-1-1", tls = false),
+    )
+    private val withMqtt = connections + mqttConnections
+    val usersWithMqtt: ClientsState = base.copy(
+        groups = ClientsPresenter.groups(withMqtt, consumers, "", emptySet(), null), totalLine = ClientsTexts.total(withMqtt.size), mqtt = ClientsPresenter.mqttClients(withMqtt, ""),
+    )
+
+    /** The picker with streams: a queue, two streams and two partitions of a super stream, each its own entry. */
+    val pickerWithStreams: List<ClientsQueueOption> = listOf(
+        ClientsQueueOption("/", "events", ClientsTargetKind.Stream), ClientsQueueOption("/", "orders", ClientsTargetKind.Queue), ClientsQueueOption("/", "orders-events", ClientsTargetKind.Stream),
+        ClientsQueueOption("/", "invoices-0", ClientsTargetKind.Stream), ClientsQueueOption("/", "invoices-1", ClientsTargetKind.Stream),
+    )
+
     /** Every frame by the mockup's name, for the screenshot test. */
     val frames: Map<String, ClientsState> = linkedMapOf(
         "cl-users" to usersExpanded, "cl-queue" to queueTold, "cl-queue-unknown" to queueUnknown, "cl-mgmt" to management, "cl-filter" to filtered, "cl-paging" to reading,
         "cl-empty" to empty, "cl-locked" to locked, "cl-stale" to stale,
+        "cl-stream" to streamRows, "cl-mqtt" to usersWithMqtt, "cl-noplugin" to streamPluginMissing, "cl-stream-gone" to streamGone,
     )
 }
