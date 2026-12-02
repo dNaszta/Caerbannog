@@ -1,6 +1,7 @@
 package dev.caerbannog.ui.access
 
 import androidx.compose.foundation.HorizontalScrollbar
+import androidx.compose.foundation.LocalScrollbarStyle
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.clickable
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import dev.caerbannog.core.access.ClientsMode
 import dev.caerbannog.core.access.ClientsScreen
 import dev.caerbannog.core.access.ClientsState
+import dev.caerbannog.core.access.ClientsTexts
 import dev.caerbannog.core.access.ConnectedAge
 import dev.caerbannog.core.access.ConnectionRowView
 import dev.caerbannog.core.access.ConsumerRowView
@@ -115,7 +117,8 @@ private fun ClientsBody(state: ClientsState, events: ClientsEvents, queues: List
         state.readOnlyNote?.let { ReadOnlyNote(it) }
         state.visibilityNotice?.let { Note(AppIcon.Info, it, "clientsVisibilityNotice") }
         val loading = state.screen is ClientsScreen.Loading
-        if (!loading) Controls(state, events, queues, withFilter = state.screen is ClientsScreen.Loaded)
+        // The mockup's empty frame draws neither the mode switch nor the filter: an empty broker has nothing to filter or choose.
+        if (state.screen is ClientsScreen.Loaded) Controls(state, events, queues)
         Column(Modifier.weight(1f).fillMaxWidth().testTag("clientsContent").alpha(if (state.stale) 0.6f else 1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when {
                 loading -> LoadingRows(state.message, "clientsLoading")
@@ -132,11 +135,11 @@ private fun ClientsBody(state: ClientsState, events: ClientsEvents, queues: List
 /** The mode switch and the user filter; both wrap onto another line at a narrow width (mockup, layout promises of M2-21). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Controls(state: ClientsState, events: ClientsEvents, queues: List<ClientsQueueOption>, withFilter: Boolean) {
+private fun Controls(state: ClientsState, events: ClientsEvents, queues: List<ClientsQueueOption>) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ModeChip(MODE_USERS, "clientsModeUsers", state.mode == ClientsMode.ByUser, events::showUsers)
         QueuePickerChip(state.mode == ClientsMode.Queue, queues, events)
-        if (withFilter) SearchField(value = state.userFilter, placeholder = FILTER_PLACEHOLDER, tag = "clientsFilter", onSearch = events::setUserFilter)
+        SearchField(value = state.userFilter, placeholder = FILTER_PLACEHOLDER, tag = "clientsFilter", onSearch = events::setUserFilter)
     }
 }
 
@@ -156,7 +159,11 @@ private fun ModeChip(label: String, tag: String, selected: Boolean, onClick: () 
 private fun QueuePickerChip(selected: Boolean, queues: List<ClientsQueueOption>, events: ClientsEvents) {
     var open by remember { mutableStateOf(false) }
     Box {
-        ModeChip(MODE_QUEUE, "clientsModeQueue", selected) { open = true }
+        ModeChip(MODE_QUEUE, "clientsModeQueue", selected) {
+            // The host reads the queue names now (lazily; never polled), the picker lists them as they arrive.
+            events.queueModeChosen()
+            open = true
+        }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.testTag("clientsQueuePicker")) {
             queues.forEach { option ->
                 DropdownMenuItem(
@@ -223,7 +230,8 @@ private fun userKey(group: UserGroupView, index: Int): String = if (group.user =
 @Composable
 private fun UserHeader() {
     Column {
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The list has a scrollbar beside it; the header keeps the same width so the counts stand under their header cells.
+        Row(Modifier.fillMaxWidth().padding(end = LocalScrollbarStyle.current.thickness).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(CHEVRON_WIDTH))
             HeaderText(USER_COLUMN, Modifier.weight(1f))
             HeaderText(CONNECTIONS_COLUMN, Modifier.width(COUNT_WIDTH))
@@ -269,9 +277,9 @@ private fun UserRow(group: UserGroupView, key: String, events: ClientsEvents) {
         ) {
             Box(Modifier.width(CHEVRON_WIDTH)) { ConnectionIcon(if (group.expanded) AppIcon.ArrowDropDown else AppIcon.ChevronRight, SmallIconSize) }
             Text(group.user, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).testTag("clientsUserName:$key"))
-            Text(group.connections.toString(), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(COUNT_WIDTH).testTag("clientsUserConnections:$key"))
-            Text(group.channels.toString(), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(COUNT_WIDTH).testTag("clientsUserChannels:$key"))
-            Text(group.consumers.toString(), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(COUNT_WIDTH).testTag("clientsUserConsumers:$key"))
+            Text(ClientsTexts.grouped(group.connections), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(COUNT_WIDTH).testTag("clientsUserConnections:$key"))
+            Text(ClientsTexts.grouped(group.channels), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(COUNT_WIDTH).testTag("clientsUserChannels:$key"))
+            Text(ClientsTexts.grouped(group.consumers), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(COUNT_WIDTH).testTag("clientsUserConsumers:$key"))
         }
         HorizontalDivider()
     }

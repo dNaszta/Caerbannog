@@ -169,7 +169,7 @@ data class ClientsState(
     fun toDisplayText(): String = buildList {
         add(message); add(detail); add(readOnlyNote); add(visibilityNotice); add(sharedNameNotice); add(totalLine); add(readingLine); add(hiddenNotice); add(readCutNotice)
         for (g in groups) {
-            add("${g.user} ${g.connections} ${g.channels} ${g.consumers}")
+            add("${g.user} ${ClientsTexts.grouped(g.connections)} ${ClientsTexts.grouped(g.channels)} ${ClientsTexts.grouped(g.consumers)}")
             for (r in g.rows) {
                 val c = r.connection
                 add(listOfNotNull(r.label, c.name, c.peer, c.node, c.protocol, c.state, c.vhost, c.authMechanism, r.client, c.product, c.version, c.platform, c.connectionName).joinToString(" "))

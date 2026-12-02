@@ -168,6 +168,7 @@ class AppComposition(
             permissions.close()
             signIn.close()
             clients.close()
+            clientsQueueLoader.close()
             control.close()
             streamListScope.cancel()
         } finally {

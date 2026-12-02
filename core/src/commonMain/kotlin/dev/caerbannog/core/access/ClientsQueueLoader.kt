@@ -1,16 +1,20 @@
 package dev.caerbannog.core.access
 
 import dev.caerbannog.core.connections.ActiveConnection
+import dev.caerbannog.core.connections.StreamSource
+import dev.caerbannog.core.streams.CatalogResult
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /** One queue the picker of the Clients tab offers. The UI maps it to its own option type. */
 data class ClientsQueueChoice(val vhost: String, val name: String)
 
 /**
- * M10-06 part B contract (test developer, COMPILE-ONLY STUB: nothing is read until step 3). The queues the "One queue or stream" picker offers, read by the Clients tab itself through the
+ * The queues the "One queue or stream" picker offers, read by the Clients tab itself through the
  * held connection's `src.topology.queues(vhost, page)` (a read-only GET on `/api/queues`, names and types only; the Topology screen is not involved).
  *
  * Contract (pinned by `ClientsQueueLoaderTest`):
@@ -26,13 +30,82 @@ class ClientsQueueLoader(private val active: ActiveConnection, private val scope
     private val _options = MutableStateFlow<List<ClientsQueueChoice>>(emptyList())
     val options: StateFlow<List<ClientsQueueChoice>> = _options.asStateFlow()
 
-    fun open() = Unit
+    // Every public method hops onto [scope], as the view models do, so the fields below are touched from one coroutine context only.
+    private var wanted = false
+    private var closed = false
+    private var current: StreamSource? = active.source
+    private var job: Job? = null
 
-    fun refreshNow() = Unit
+    init {
+        scope.launch { active.sources.collect(::onSource) }
+    }
 
-    fun stop() = Unit
+    /** The mode One queue or stream was chosen: read now. */
+    fun open() {
+        scope.launch {
+            if (closed) return@launch
+            wanted = true
+            read()
+        }
+    }
 
-    override fun close() = Unit
+    /** The manual refresh of the tab: re-read only while the picker is wanted. */
+    fun refreshNow() {
+        scope.launch { if (!closed && wanted) read() }
+    }
+
+    /** By user was chosen or the tab was hidden: cancel a running read, keep the options. */
+    fun stop() {
+        scope.launch { halt() }
+    }
+
+    override fun close() {
+        scope.launch {
+            closed = true
+            halt()
+        }
+    }
+
+    private fun halt() {
+        wanted = false
+        job?.cancel()
+        job = null
+    }
+
+    private fun onSource(source: StreamSource?) {
+        if (source === current) return
+        current = source
+        halt()
+        _options.value = emptyList()
+    }
+
+    private fun read() {
+        job?.cancel()
+        val src = active.source ?: return
+        job = scope.launch {
+            val read = readAll(src)
+            // A source that changed while the read ran must not fill the picker with another broker's queues.
+            if (active.source === src) _options.value = read
+        }
+    }
+
+    /** Names of the non-stream queues of the connection's own virtual host, sorted; any failed page makes the whole list empty (no partial list, no text). */
+    private suspend fun readAll(src: StreamSource): List<ClientsQueueChoice> {
+        val names = ArrayList<String>()
+        var page = 1
+        var pages = 1
+        while (page <= pages && page <= MAX_PAGES) {
+            when (val answer = src.topology.queues(src.vhost, page)) {
+                is CatalogResult.Success -> {
+                    names += answer.value.rows.map { it.name }
+                    pages = answer.value.pageCount
+                }
+                else -> return emptyList()
+            }
+            page++
+        }
+        return names.sorted().map { ClientsQueueChoice(src.vhost, it) }
+    }
 
     companion object {
         const val MAX_PAGES: Int = 10
