@@ -329,12 +329,12 @@ class AccessScreenUiTest {
     }
 
     @Test
-    fun `the Sign-in tab is the third tab, labelled Sign-in, and the fourth tab is not drawn`() = runDesktopComposeUiTest(1280, 800) {
+    fun `the Sign-in tab is the third tab, labelled Sign-in, and the Clients tab is the fourth`() = runDesktopComposeUiTest(1280, 800) {
         setContent { AccessScreen(loaded, null, 10_000L, Events(), control, noop, signIn = SignInFixtures.tokenUser, signInEvents = SignInRec()) }
         assertEquals("Sign-in", text("accessTabSignIn"))
-        val x = listOf("accessTabWhoAmI", "accessTabPermissions", "accessTabSignIn").map { onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.left }
-        assertTrue(x[0] < x[1] && x[1] < x[2], "tab order is Who am I, Permissions, Sign-in: $x")
-        absent("accessTabClients")
+        val x = listOf("accessTabWhoAmI", "accessTabPermissions", "accessTabSignIn", "accessTabClients").map { onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.left }
+        assertTrue(x[0] < x[1] && x[1] < x[2] && x[2] < x[3], "tab order is Who am I, Permissions, Sign-in, Clients: $x")
+        assertEquals("Clients", text("accessTabClients"))
     }
 
     @Test

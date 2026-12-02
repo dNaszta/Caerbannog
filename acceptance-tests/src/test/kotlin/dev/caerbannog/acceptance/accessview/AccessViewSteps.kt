@@ -13,6 +13,16 @@ import dev.caerbannog.core.access.AccessScreen
 import dev.caerbannog.core.access.AccessState
 import dev.caerbannog.core.access.AccessTexts
 import dev.caerbannog.core.access.AccessViewModel
+import dev.caerbannog.core.access.ClientsColumns
+import dev.caerbannog.core.access.ClientsLimits
+import dev.caerbannog.core.access.ClientsMode
+import dev.caerbannog.core.access.ClientsScreen
+import dev.caerbannog.core.access.ClientsState
+import dev.caerbannog.core.access.ClientsTexts
+import dev.caerbannog.core.access.ClientsViewModel
+import dev.caerbannog.core.access.PublishersView
+import dev.caerbannog.core.access.fakes.HostileValues
+import dev.caerbannog.core.streams.StreamClientsTexts
 import dev.caerbannog.core.access.MatchAction
 import dev.caerbannog.core.access.MatchPreviewTexts
 import dev.caerbannog.core.access.MatchPreviewViewModel
@@ -34,6 +44,7 @@ import dev.caerbannog.core.access.VhostsStatus
 import dev.caerbannog.core.access.fakes.FakeAccessGateway
 import dev.caerbannog.core.connections.ActiveConnection
 import dev.caerbannog.core.connections.ConnectionFailureReason
+import dev.caerbannog.core.connections.ConnectionControlEvents
 import dev.caerbannog.core.connections.ConnectionNotes
 import dev.caerbannog.core.connections.ConnectionProfile
 import dev.caerbannog.core.connections.ConnectionSession
@@ -53,6 +64,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -120,6 +134,13 @@ class AccessViewSteps {
     private var signInJwt: String? = null
     private var signInScopes: String? = null
 
+    // M10-06: the Clients tab (created per scenario in reset), what the Given steps put on the fake broker, and what the last steps noted.
+    private lateinit var clients: ClientsViewModel
+    private val clientUsers = linkedMapOf<String, Int>() // user -> connections added to the fake broker, to top up "has N connections"
+    private var clientsFragment: String? = null
+    private var clientsHostileValue: String? = null
+    private var clientRequestsNoted = -1
+
     private val state: AccessState get() = vm.state.value
     private val pstate: PermissionsState get() = permissions.state.value
 
@@ -150,6 +171,21 @@ class AccessViewSteps {
         hiddenText = null
         signInJwt = null
         signInScopes = null
+        clientUsers.clear()
+        clientsFragment = null
+        clientsHostileValue = null
+        clientRequestsNoted = -1
+        clients = ClientsViewModel(
+            active = active,
+            settings = settings,
+            scope = test.backgroundScope,
+            clock = RefreshClock { test.testScheduler.currentTime },
+            reconnect = { name ->
+                active.connect(profiles.getValue(name))
+                publishContext(name)
+            },
+            context = context,
+        )
         permissions = PermissionsViewModel(
             active = active,
             settings = settings,
@@ -192,6 +228,7 @@ class AccessViewSteps {
         vm.close()
         permissions.close()
         signIn.close()
+        clients.close()
         active.close()
     }
 
@@ -323,10 +360,14 @@ class AccessViewSteps {
 
     private fun assertOnlyReads() {
         val gatewayMethods = AccessGateway::class.java.methods.map { it.name }.toSet()
-        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins"), gatewayMethods, "the access gateway has reads only; a new method needs a decision")
+        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins", "connections", "consumers", "queuePublishers"), gatewayMethods, "the access gateway has reads only; a new method needs a decision")
         val allowed = setOf("getState", "getUpdatedAtMillis", "setShown", "refreshNow", "retry", "noticeShown", "close")
         val own = AccessViewModel::class.java.methods.filter { !Modifier.isStatic(it.modifiers) && it.declaringClass == AccessViewModel::class.java }.map { it.name }
         assertTrue(own.all { it in allowed }, "unexpected public methods on the Access view model: ${own.filter { it !in allowed }}")
+        // M10-06: the Clients view model reads, filters and navigates; nothing in it closes a connection or touches a queue message.
+        val clientsAllowed = setOf("getState", "getUpdatedAtMillis", "setShown", "refreshNow", "retry", "setUserFilter", "toggleUser", "openConnection", "chooseQueue", "showUsers", "close")
+        val clientsOwn = ClientsViewModel::class.java.methods.filter { !Modifier.isStatic(it.modifiers) && it.declaringClass == ClientsViewModel::class.java }.map { it.name }
+        assertTrue(clientsOwn.all { it in clientsAllowed }, "unexpected public methods on the Clients view model: ${clientsOwn.filter { it !in clientsAllowed }}")
         assertTrue(state.readOnlyNote == null || state.readOnlyNote == AccessTexts.READ_ONLY_NOTE)
     }
 
@@ -846,6 +887,10 @@ class AccessViewSteps {
 
     @Then("I do not see an error")
     fun iDoNotSeeAnError() {
+        assertFalse(cstate.screen is ClientsScreen.Failed, "Clients screen is ${cstate.screen}")
+        assertNull(cstate.readErrorBanner)
+        assertNull(cstate.refusalBanner)
+        assertNull(cstate.connectionBanner)
         assertFalse(pstate.screen is PermissionsScreen.Failed, "screen is ${pstate.screen}")
         assertNull(pstate.action, "an error offers Retry")
         assertNull(pstate.readErrorBanner)
@@ -904,7 +949,7 @@ class AccessViewSteps {
     @Then("every request sent to the broker was a GET")
     fun everyRequestWasAGet() {
         val gatewayMethods = AccessGateway::class.java.methods.map { it.name }.toSet()
-        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins"), gatewayMethods, "the gateway has reads only")
+        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins", "connections", "consumers", "queuePublishers"), gatewayMethods, "the gateway has reads only")
         val allowed = Regex("whoami|vhosts|users|permissions:.+")
         val sent = current.requests.toList()
         assertTrue(sent.any { it.startsWith("permissions:") }, "the scenario must have read permissions: $sent")
@@ -1111,7 +1156,7 @@ class AccessViewSteps {
     @Then("no message was published and no queue was read")
     fun noMessageWasPublishedAndNoQueueWasRead() {
         val gatewayMethods = AccessGateway::class.java.methods.map { it.name }.toSet()
-        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins"), gatewayMethods, "the gateway has reads of the Access view only")
+        assertEquals(setOf("whoAmI", "virtualHosts", "users", "permissionsOf", "plugins", "connections", "consumers", "queuePublishers"), gatewayMethods, "the gateway has reads of the Access view only")
         assertEquals(requestsAtCheck, current.requests.size, "Check sent a request: ${current.requests.toList().drop(requestsAtCheck)}")
     }
 
@@ -1405,4 +1450,478 @@ class AccessViewSteps {
 
     @Then("the token itself is not shown")
     fun theTokenItselfIsNotShown() = theTokenIsShownNowhere()
+
+    // =================================================================================================================================================================
+    // M10-06 Clients tab (features/24, @m10-06). The app side is the real ClientsViewModel over the real ActiveConnection; only the broker is fake (FakeAccessGateway, whose records pass
+    // the SAME SecretGuard as the real gateway). "I see" reads ClientsState (what the screen is told to draw); the Compose half is part B. "the log" is the fake connection gateway's log plus
+    // the state: a scenario-wide capture of standard output is not possible here (the Cucumber console prints the scenario text, hostile examples included); that capture is the unit test
+    // `ClientsViewModelTest` "the log and the standard streams of a run with hostile values hold none of them". The real `columns` of the request are pinned by
+    // `ManagementAccessGatewayClientsTest` in data-rabbit; the step here checks the contract constant.
+    // =================================================================================================================================================================
+
+    private val cstate: ClientsState get() = clients.state.value
+
+    private fun clientsShown(): String = cstate.toDisplayText()
+
+    private fun <T : Any> need(value: T?, message: String): T = value ?: throw AssertionError(message)
+
+    private fun clientGroup(user: String) = need(cstate.groups.firstOrNull { it.user == user }, "no group for \"$user\"; the tab shows ${cstate.groups.map { it.user }} (screen ${cstate.screen})")
+
+    private fun openClients() {
+        clients.setShown(true)
+        settle()
+    }
+
+    private fun ensureClientsOpen() {
+        if (cstate.screen == ClientsScreen.NotConnected) openClients()
+    }
+
+    private fun addUserConnections(user: String, count: Int, protocol: String = "AMQP 0-9-1"): List<String> {
+        val names = (1..count).map { current.addConnection(user, clientProperties = mapOf("connection_name" to "$user-$it"), protocol = protocol) }
+        clientUsers[user] = (clientUsers[user] ?: 0) + count
+        return names
+    }
+
+    private fun anyConnectionOf(user: String): String {
+        if ((clientUsers[user] ?: 0) == 0) return addUserConnections(user, 1).single()
+        return "10.0.4.${clientUsers.keys.indexOf(user) + 1}:1 -> 10.0.0.5:5671"
+    }
+
+    // --- Given: the broker's connections, consumers, publishers ---
+
+    @Given("the queue {string} on {string} has the consumer {string} on a channel of a connection of the user {string}")
+    fun theQueueHasTheConsumer(queue: String, vhost: String, tag: String, user: String) {
+        val connection = addUserConnections(user, 1).single()
+        current.addConsumer(queue, vhost, tag, user, connection)
+    }
+
+    // A stream's consumer is also in /api/consumers (S-F); its publisher is not in any list of this slice (M10-07 reads the stream endpoints), so only the consumer is put on the broker.
+    @Given("the stream {string} on {string} has a publisher and a consumer of the user {string}")
+    fun theStreamHasAPublisherAndAConsumer(stream: String, vhost: String, user: String) {
+        val connection = addUserConnections(user, 1, protocol = "stream").single()
+        current.addConsumer(stream, vhost, "stream.subid-0", user, connection, channel = 0)
+    }
+
+    @Given("the user {string} has {int} connections and {string} has {int}")
+    fun theUsersHaveConnections(first: String, firstCount: Int, second: String, secondCount: Int) {
+        addUserConnections(first, maxOf(0, firstCount - (clientUsers[first] ?: 0)))
+        addUserConnections(second, maxOf(0, secondCount - (clientUsers[second] ?: 0)))
+    }
+
+    @Given("the broker has {int} connections")
+    fun theBrokerHasConnections(count: Int) {
+        current.clearClients()
+        clientUsers.clear()
+        addUserConnections("svc-bulk", count)
+    }
+
+    @Given("the broker has no connections")
+    fun theBrokerHasNoConnections() {
+        current.clearClients()
+        clientUsers.clear()
+    }
+
+    @Given("the broker has {int} consumers")
+    fun theBrokerHasConsumers(count: Int) {
+        current.clearClients()
+        clientUsers.clear()
+        val connection = addUserConnections("svc-orders", 1).single()
+        repeat(count) { n -> current.addConsumer("orders", "/", "c$n", "svc-orders", connection) }
+    }
+
+    @Given("the broker reports the user {string} for {int} connections of different people")
+    fun theBrokerReportsTheUserForConnections(user: String, count: Int) {
+        current.clearClients()
+        clientUsers.clear()
+        addUserConnections(user, count)
+    }
+
+    @Given("the broker reports the connection user {string} for a client that signed in with a token")
+    fun theBrokerReportsATokenConnectionUser(user: String) {
+        current.clearClients()
+        clientUsers.clear()
+        addUserConnections(user, 1)
+    }
+
+    @Given("the broker runs with detailed rates")
+    fun theBrokerRunsWithDetailedRates() {
+        current.detailedRates = true
+    }
+
+    @Given("a channel of the user {string} publishes to the exchange {string}")
+    fun aChannelPublishesToTheExchange(user: String, exchange: String) {
+        current.publishesTo(exchange, user)
+    }
+
+    @Given("{string} is bound to the queue {string}")
+    fun theExchangeIsBoundToTheQueue(exchange: String, queue: String) {
+        current.bind(exchange, queue)
+    }
+
+    @Given("the broker runs with the default rates mode and lists no publisher for the exchange {string}")
+    fun theBrokerRunsWithDefaultRates(exchange: String) {
+        current.detailedRates = false
+        current.publishesTo(exchange, "svc-orders") // the user publishes; the default mode just does not say so (S-G)
+        current.bind(exchange, "orders")
+    }
+
+    @Given("a connection whose {string} is a JWT and whose {string} is the same text")
+    fun aConnectionWithAJwtInBothNames(first: String, second: String) {
+        val jwt = HostileValues.JWT
+        clientsFragment = jwt.fragment
+        val properties = mutableMapOf<String, String>()
+        var userProvided: String? = null
+        for (field in listOf(first, second)) if (field == "user_provided_name") userProvided = jwt.value else properties[field] = jwt.value
+        current.addConnection("svc-hostile", clientProperties = properties, userProvidedName = userProvided)
+        clientUsers["svc-hostile"] = (clientUsers["svc-hostile"] ?: 0) + 1
+    }
+
+    @Given("a connection whose {string} is {string}")
+    fun aConnectionWhoseNameIs(field: String, value: String) {
+        clientsHostileValue = value
+        current.addConnection("svc-hostile", clientProperties = mapOf(field to value))
+        clientUsers["svc-hostile"] = (clientUsers["svc-hostile"] ?: 0) + 1
+    }
+
+    @Given("a connection carries the client properties {string}, {string}, {string}, {string} and {string}")
+    fun aConnectionCarriesTheClientProperties(a: String, b: String, c: String, d: String, e: String) {
+        val properties = listOf(a, b, c, d, e).associateWith { name -> "value-of-$name" }
+        current.addConnection("svc-props", name = "10.9.9.9:1000 -> 10.0.0.5:5671", clientProperties = properties)
+        clientUsers["svc-props"] = 1
+    }
+
+    @Given("a connection carries a client property that contains a part of that JWT")
+    fun aConnectionCarriesAPartOfTheJwt() {
+        val jwt = need(signInJwt, "the scenario did not set a JWT")
+        val part = jwt.substring(jwt.length / 2, jwt.length / 2 + 12)
+        clientsFragment = part
+        current.addConnection("svc-hostile", clientProperties = mapOf("connection_name" to "worker-$part", "product" to "x$part"))
+        clientUsers["svc-hostile"] = 1
+    }
+
+    // --- When ---
+
+    @When("I open the Clients tab of the Access view")
+    fun iOpenTheClientsTab() = openClients()
+
+    @When("I choose the queue {string} on {string} on the Clients tab")
+    fun iChooseTheQueueOnTheVhost(queue: String, vhost: String) {
+        ensureClientsOpen()
+        clients.chooseQueue(vhost, queue)
+        settle()
+    }
+
+    @When("I choose the queue {string} on the Clients tab")
+    fun iChooseTheQueue(queue: String) = iChooseTheQueueOnTheVhost(queue, "/")
+
+    @When("I open the details of that connection")
+    fun iOpenTheDetailsOfThatConnection() {
+        ensureClientsOpen()
+        clientGroup("svc-props")
+        clients.toggleUser("svc-props")
+        settle()
+        clients.openConnection(clientGroup("svc-props").rows.single().connection.name)
+        settle()
+    }
+
+    @When("I filter the Clients tab by the user {string}")
+    fun iFilterByTheUser(user: String) {
+        ensureClientsOpen()
+        clients.setUserFilter(user)
+        settle()
+    }
+
+    @When("I clear the filter and filter by the queue {string}")
+    fun iClearTheFilterAndFilterByTheQueue(queue: String) {
+        clients.setUserFilter("")
+        clients.chooseQueue("/", queue)
+        settle()
+    }
+
+    @When("I leave the tab")
+    fun iLeaveTheTab() {
+        clients.setShown(false)
+        settle()
+    }
+
+    // --- Then: grouping, queues, publishers ---
+
+    @Then("I see the user {string} with {int} connection(s)")
+    fun iSeeTheUserWithConnections(user: String, count: Int) {
+        val group = cstate.groups.firstOrNull { it.user == user }
+        assertNotNull(group, "no group for \"$user\"; the tab shows ${cstate.groups.map { it.user }} (screen ${cstate.screen})")
+        assertEquals(count, group!!.connections, "connections of \"$user\"")
+    }
+
+    @Then("I see the user {string}")
+    fun iSeeTheUser(user: String) {
+        assertTrue(cstate.groups.any { it.user == user }, "no group for \"$user\"; the tab shows ${cstate.groups.map { it.user }}")
+    }
+
+    @Then("I see the consumer {string} with its channel, its connection and the user {string}")
+    fun iSeeTheConsumer(tag: String, user: String) {
+        val queue = need(cstate.queue, "no queue is chosen; mode ${cstate.mode}")
+        val row = queue.consumers.firstOrNull { it.consumerTag == tag }
+        assertNotNull(row, "no consumer \"$tag\"; the queue shows ${queue.consumers.map { it.consumerTag }}")
+        assertEquals(user, row!!.user)
+        assertTrue(row.channel.isNotBlank(), "the channel is missing")
+        assertTrue(row.connection.isNotBlank(), "the connection is missing")
+    }
+
+    @Then("I see whether each consumer is active")
+    fun iSeeWhetherEachConsumerIsActive() {
+        val rows = need(cstate.queue, "no queue is chosen").consumers
+        assertTrue(rows.isNotEmpty(), "no consumer is shown")
+        assertTrue(rows.all { it.status == ClientsTexts.ACTIVE || it.status == ClientsTexts.NOT_ACTIVE }, "statuses: ${rows.map { it.status }}")
+    }
+
+    @Then("I see the user {string} as publishing to {string}, which routes to {string}")
+    fun iSeeThePublisher(user: String, exchange: String, queue: String) {
+        val told = cstate.queue?.publishers as? PublishersView.Told
+        assertNotNull(told, "the publishers are ${cstate.queue?.publishers}")
+        assertTrue(told!!.rows.any { it.user == user && it.exchange == exchange && it.routesTo == queue }, "rows: ${told.rows}")
+    }
+
+    @Then("I do not see it presented as a direct publisher of the queue")
+    fun iDoNotSeeADirectPublisher() {
+        val told = cstate.queue?.publishers as? PublishersView.Told
+        assertNotNull(told, "the publishers are ${cstate.queue?.publishers}")
+        assertEquals(ClientsTexts.PUBLISHERS_INDIRECT_NOTE, told!!.note)
+        assertTrue(told.rows.all { it.exchange != cstate.queue?.name }, "a row names the queue itself as the thing published to: ${told.rows}")
+    }
+
+    @Then("I see that the publishers could not be told from the broker's data")
+    fun iSeeThePublishersCouldNotBeTold() {
+        assertEquals(PublishersView.Unknown(ClientsTexts.PUBLISHERS_UNKNOWN), cstate.queue?.publishers)
+    }
+
+    @Then("no publisher is guessed from names")
+    fun noPublisherIsGuessed() {
+        assertFalse(cstate.queue?.publishers is PublishersView.Told, "a publisher is shown although the broker did not say")
+        assertFalse("orders-in" in clientsShown(), "an exchange or user is named although the broker did not say:\n${clientsShown()}")
+    }
+
+    // --- Then: shared names, token users, visibility ---
+
+    @Then("I see a notice that the broker's user name may be shared by several people")
+    fun iSeeTheSharedNameNotice() {
+        assertEquals(ClientsTexts.SHARED_NAME_NOTICE, cstate.sharedNameNotice)
+        assertTrue("may be shared by several people" in ClientsTexts.SHARED_NAME_NOTICE)
+    }
+
+    @Then("I do not see a name made up from anything else")
+    fun iDoNotSeeAMadeUpName() {
+        val users = cstate.groups.map { it.user }.toSet()
+        val known = clientUsers.keys
+        assertTrue(users.all { it in known }, "a user the broker did not report is shown: ${users - known}")
+    }
+
+    @Then("I see only the connections of {string}")
+    fun iSeeOnlyTheConnectionsOf(user: String) {
+        assertEquals(listOf(user), cstate.groups.map { it.user }, "screen ${cstate.screen}")
+    }
+
+    @Then("I see a fixed notice that this user sees only their own connections")
+    fun iSeeTheOwnConnectionsNotice() {
+        assertEquals(StreamClientsTexts.OWN_CONNECTIONS_NOTICE, cstate.visibilityNotice)
+    }
+
+    @Then("I see the connections of every user the broker lists")
+    fun iSeeTheConnectionsOfEveryUser() {
+        assertEquals(clientUsers.filterValues { it > 0 }.keys, cstate.groups.map { it.user }.toSet())
+        assertNull(cstate.visibilityNotice)
+    }
+
+    // --- Then: filter, paging, empty, refresh ---
+
+    @Then("I see only the connections and consumers of {string}")
+    fun iSeeOnlyTheConnectionsAndConsumersOf(user: String) {
+        assertEquals(listOf(user), cstate.groups.map { it.user })
+        assertTrue((cstate.groups.singleOrNull()?.consumers ?: 0) >= 1, "the consumers of \"$user\" are counted: ${cstate.groups.single()}")
+    }
+
+    @Then("I see only the consumers of {string}")
+    fun iSeeOnlyTheConsumersOf(queue: String) {
+        val view = need(cstate.queue, "no queue is chosen")
+        assertEquals(queue, view.name)
+        assertTrue(view.consumers.isNotEmpty(), "no consumer is shown")
+        assertEquals(ClientsMode.Queue, cstate.mode)
+    }
+
+    @Then("the app reads them in pages of at most 500")
+    fun theAppReadsThemInPages() {
+        val pages = current.requests.filter { it.startsWith("connections:") }
+        val total = clientUsers.values.sum()
+        assertEquals((1..((total + ClientsLimits.PAGE_SIZE - 1) / ClientsLimits.PAGE_SIZE)).map { "connections:$it" }, pages, "one request per page of at most ${ClientsLimits.PAGE_SIZE}")
+        assertEquals(total, cstate.groups.sumOf { it.connections }, "every connection is counted")
+    }
+
+    @Then("the screen stays responsive while the pages arrive")
+    fun theScreenStaysResponsive() {
+        // A second read with the first page held: the data of the first read stays on screen, the filter works, nothing blocks (virtual time, no sleeps).
+        val before = cstate.groups.sumOf { it.connections }
+        val gate = current.holdNext("connections")
+        clients.refreshNow()
+        settle()
+        assertEquals(ClientsScreen.Loaded, cstate.screen, "the screen is usable while a page is outstanding")
+        clients.setUserFilter("svc")
+        settle()
+        assertEquals(before, cstate.groups.sumOf { it.connections }, "the data of the earlier read stays and the filter still works")
+        clients.setUserFilter("")
+        gate.release()
+        settle()
+    }
+
+    @Then("the screen says how many connections there are in total")
+    fun theScreenSaysTheTotal() {
+        assertEquals(ClientsTexts.total(clientUsers.values.sum()), cstate.totalLine)
+    }
+
+    @Then("the consumers are read in one call and bounded on arrival")
+    fun theConsumersAreReadInOneCall() {
+        assertEquals(1, current.requests.count { it == "consumers" }, "requests: ${current.requests}")
+        assertTrue(cstate.groups.sumOf { it.consumers } <= ClientsLimits.MAX_CONSUMERS)
+    }
+
+    @Then("the screen says when the list was cut")
+    fun theScreenSaysTheListWasCut() {
+        assertEquals(ClientsTexts.consumersCut(ClientsLimits.MAX_CONSUMERS, 600), cstate.consumersCutNotice)
+    }
+
+    @Then("I see that nothing is connected")
+    fun iSeeNothingIsConnected() {
+        assertEquals(ClientsScreen.Empty, cstate.screen)
+        assertEquals(ClientsTexts.EMPTY, cstate.message)
+        assertEquals(ClientsTexts.EMPTY_DETAIL, cstate.detail)
+    }
+
+    @Then("the lists refresh at the app-wide refresh interval")
+    fun theListsRefreshAtTheInterval() {
+        val interval = settings.streamListRefresh.seconds
+        assertTrue(interval > 0, "the default refresh interval is off in this setup")
+        val before = current.requests.count { it.startsWith("connections:") }
+        pass(interval)
+        assertEquals(before + 1, current.requests.count { it.startsWith("connections:") }, "one more read after one interval of $interval s")
+    }
+
+    @Then("no further request is sent")
+    fun noFurtherRequestIsSent() {
+        val before = allRequests()
+        pass(300)
+        assertEquals(before, allRequests(), "the tab kept reading after it was left")
+    }
+
+    // --- Then: redaction ---
+
+    @Then("I see {string}, {string}, {string} and {string}")
+    fun iSeeTheFourProperties(a: String, b: String, c: String, d: String) {
+        val details = need(clientGroup("svc-props").rows.singleOrNull()?.details, "the connection is not opened; the group is ${cstate.groups.map { it.user }}")
+        assertEquals(listOf(a, b, c, d), details.map { it.label }, "details: $details")
+    }
+
+    @Then("I do not see {string}")
+    fun iDoNotSeeText(text: String) {
+        assertFalse(text in clientsShown(), "\"$text\" is on the tab:\n${clientsShown()}")
+        assertFalse("value-of-$text" in clientsShown(), "the value of \"$text\" is on the tab:\n${clientsShown()}")
+    }
+
+    @Then("the connection is shown with the name replaced by {string}")
+    fun theConnectionIsShownWithTheNameReplaced(replacement: String) {
+        ensureClientsOpen()
+        clients.toggleUser("svc-hostile")
+        settle()
+        assertEquals(replacement, clientGroup("svc-hostile").rows.single().label)
+        assertNotNull(cstate.hiddenNotice, "no notice says a value was hidden")
+    }
+
+    private fun assertNowhere(fragment: String) {
+        val everything = listOf(clientsShown(), cstate.toString(), gateway.log.toList().toString(), active.state.value.toString()).joinToString("\n")
+        assertFalse(fragment in everything, "\"$fragment\" reached the screen, the copied text or the log")
+    }
+
+    @Then("the JWT appears nowhere on the screen, in the copied text or in the log")
+    fun theJwtAppearsNowhere() {
+        assertNowhere(HostileValues.JWT.fragment)
+        assertNowhere(HostileValues.JWT.value)
+    }
+
+    @Then("{string} appears nowhere on the screen, in the copied text or in the log")
+    fun theFragmentAppearsNowhere(fragment: String) {
+        assertNowhere(fragment)
+        clientsHostileValue?.let { assertNowhere(it) }
+    }
+
+    @Then("that part appears nowhere on the screen, in the copied text or in the log")
+    fun thatPartAppearsNowhere() {
+        val part = need(clientsFragment, "the scenario set no part")
+        ensureClientsOpen()
+        clientGroup("svc-hostile") // the connection was read and listed: "nowhere" is only worth something when the tab shows the data
+        clients.toggleUser("svc-hostile")
+        settle()
+        assertNowhere(part.take(7))
+    }
+
+    @Then("the connections request names the columns it needs")
+    fun theConnectionsRequestNamesTheColumns() {
+        assertTrue(ClientsColumns.CONNECTIONS.isNotEmpty() && "name" in ClientsColumns.CONNECTIONS && "user" in ClientsColumns.CONNECTIONS, "columns: ${ClientsColumns.CONNECTIONS}")
+        assertTrue(current.requests.any { it.startsWith("connections:") }, "no connections request was made")
+    }
+
+    @Then("the client properties are not among them unless an allow-listed field needs them")
+    fun theClientPropertiesAreNotAmongThem() {
+        val allowed = setOf("name", "user", "vhost", "node", "state", "protocol", "peer_host", "peer_port", "connected_at", "channels", "auth_mechanism", "ssl", "user_provided_name", "client_properties")
+        assertTrue(allowed.containsAll(ClientsColumns.CONNECTIONS), "a column outside the allow-list: ${ClientsColumns.CONNECTIONS - allowed}")
+        // client_properties is asked for only because product, version, platform and connection_name live inside it.
+        assertTrue(ClientsColumns.CONSUMERS.none { it == "client_properties" })
+    }
+
+    @Then("there is no control to get, consume, acknowledge or purge a queue message")
+    fun thereIsNoControlForQueueMessages() {
+        assertOnlyReads()
+        assertDrawnClientsScreenHasNoForbiddenControl()
+    }
+
+    // M10-06 part B: the scenario "No control closes a connection or reads a queue message" at the DRAWN screen: the real AccessScreen with the state the view model produced, the Clients tab
+    // selected through its tag, every text of every node scanned; the events interface of the screen has only reads. Red until `ClientsPage` is built.
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    private fun assertDrawnClientsScreenHasNoForbiddenControl() {
+        val ownEvents = dev.caerbannog.ui.access.ClientsEvents::class.java.methods.filter { !Modifier.isStatic(it.modifiers) }.map { it.name }.toSet()
+        assertEquals(setOf("setShown", "refreshNow", "retry", "setUserFilter", "toggleUser", "openConnection", "chooseQueue", "showUsers", "queueModeChosen"), ownEvents, "the Clients tab events read, filter and navigate only")
+        val forbidden = Regex("close|disconnect|stop|delete|purge|acknowledge|\\back\\b|reject|requeue|get message|consume message|kill", RegexOption.IGNORE_CASE)
+        val chip = dev.caerbannog.core.connections.ConnectionControlState(
+            chip = dev.caerbannog.core.connections.ConnectionChipState(
+                dev.caerbannog.core.connections.ChipState.Connected, dev.caerbannog.core.connections.ChipIcon.Link, "prod-eu", null, null, null, "Connection prod-eu, Connected. Open connection menu", false,
+            ),
+            rows = emptyList(), emptyText = null,
+            refresh = dev.caerbannog.core.connections.RefreshSectionState(dev.caerbannog.core.streams.RefreshInterval.Every5, enabled = true, note = "Not loaded yet"),
+        )
+        val noControl = object : ConnectionControlEvents {
+            override fun connect(name: String) = Unit
+            override fun disconnect(name: String) = Unit
+            override fun retry(name: String) = Unit
+            override fun setRefreshInterval(interval: dev.caerbannog.core.streams.RefreshInterval) = Unit
+            override fun refreshNow() = Unit
+            override fun openConnections() = Unit
+        }
+        val noAccess = object : dev.caerbannog.ui.access.AccessEvents {
+            override fun setShown(shown: Boolean) = Unit
+            override fun refreshNow() = Unit
+            override fun retry() = Unit
+        }
+        // The Who am I state only has to let the tab row show (the Clients tab draws its own state).
+        val loadedWho = AccessState(screen = AccessScreen.Loaded, message = null, readOnlyNote = AccessTexts.READ_ONLY_NOTE, user = "ops-admin", tags = listOf("administrator"), vhostsStatus = VhostsStatus.Listed)
+        val shown = cstate
+        androidx.compose.ui.test.runDesktopComposeUiTest(1280, 900) {
+            setContent { dev.caerbannog.ui.access.AccessScreen(loadedWho, null, 0L, noAccess, chip, noControl, clients = shown) }
+            onNodeWithTag("accessTabClients").performClick()
+            waitForIdle()
+            onNodeWithTag("clientsScreen", useUnmergedTree = true).assertExists("the Clients tab draws nothing for the state ${shown.screen}")
+            val texts = onAllNodes(androidx.compose.ui.test.isRoot(), useUnmergedTree = true).fetchSemanticsNodes().flatMap { root ->
+                fun walk(n: androidx.compose.ui.semantics.SemanticsNode): List<String> =
+                    listOfNotNull(n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString("") { it.text }) + n.children.flatMap(::walk)
+                walk(root)
+            }
+            assertEquals(emptyList<String>(), texts.filter { forbidden.containsMatchIn(it) }, "the drawn Clients tab has a control or text for a forbidden action")
+        }
+    }
 }

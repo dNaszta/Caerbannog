@@ -42,4 +42,21 @@ class AccessAllowListTest {
             assertFalse(ShovelPathAllowList.isAllowed(method, "/api/nodes"), "$method /api/nodes must stay refused for the shovel gateway")
         }
     }
+
+    // M10-06 (test developer): the Clients tab reads connections, channels and consumers through the ACCESS gateway only. A migration never lists clients, and the executor and shovel
+    // allow-lists are the safety net for what a migration or a shovel may send, so none of the client lists, no consumer endpoint and no queue message path may ever be added to them.
+    // (GET of one queue or one exchange is on the lists for other reasons and is not asserted here.)
+    @Test
+    fun `the client lists, the consumer list and every queue message path are on neither the executor nor the shovel allow-list, whatever the method`() {
+        val paths = listOf(
+            "/api/connections", "/api/connections/192.168.1.1%3A5672%20-%3E%20192.168.1.2%3A5672", "/api/connections/x/channels", "/api/channels", "/api/channels/x%20(1)", "/api/consumers",
+            "/api/consumers/%2F", "/api/queues/%2F/q/get", "/api/queues/%2F/q/bindings", "/api/stream/connections", "/api/stream/consumers", "/api/stream/publishers", "/api/vhosts/%2F/connections",
+        )
+        for (method in listOf("GET", "PUT", "POST", "DELETE")) {
+            for (path in paths) {
+                assertFalse(ExecutorPathAllowList.isAllowed(method, path), "$method $path must stay refused for the executor")
+                assertFalse(ShovelPathAllowList.isAllowed(method, path), "$method $path must stay refused for the shovel gateway")
+            }
+        }
+    }
 }

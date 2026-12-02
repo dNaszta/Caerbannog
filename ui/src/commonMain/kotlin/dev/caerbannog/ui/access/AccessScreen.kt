@@ -42,6 +42,9 @@ import androidx.compose.ui.unit.dp
 import dev.caerbannog.core.access.AccessScreen as Screen
 import dev.caerbannog.core.access.AccessState
 import dev.caerbannog.core.access.AccessTexts
+import dev.caerbannog.core.access.ClientsScreen
+import dev.caerbannog.core.access.ClientsState
+import dev.caerbannog.core.access.ClientsTexts
 import dev.caerbannog.core.access.MatchPreviewState
 import dev.caerbannog.core.access.PermissionsState
 import dev.caerbannog.core.access.PermissionsTexts
@@ -73,7 +76,7 @@ import dev.caerbannog.ui.connections.SmallIconSize
  * Stable test tags: accessScreen, accessTabWhoAmI, accessReadOnlyNote, accessMessage, accessLockedDetail, accessFailedDetail, accessRetry,
  * accessLoading, accessLoadingRow, accessContent (dimmed while stale), accessUser, accessTokenNote, accessTags, accessTag:<tag>, accessVhostsTable,
  * accessVhostRow:<name>, accessVhostNote:<name>, accessVhostsLoading, accessVhostsEmpty, accessVhostsError, accessVhostsReason, accessVhostsRetry,
- * accessConnectionBanner, accessRefusalBanner, accessNotEncrypted, updatedAge, refreshIcon.
+ * accessConnectionBanner, accessRefusalBanner, accessNotEncrypted, updatedAge, refreshIcon. The Clients tab (M10-06) is drawn by `ClientsPage`.
  */
 @Composable
 fun AccessScreen(
@@ -90,10 +93,14 @@ fun AccessScreen(
     matchPreviewEvents: MatchPreviewEvents = NoMatchPreviewEvents,
     signIn: SignInState = SignInState(),
     signInEvents: SignInEvents = NoSignInEvents,
+    clients: ClientsState = ClientsState(),
+    clientsEvents: ClientsEvents = NoClientsEvents,
+    clientsQueues: List<ClientsQueueOption> = emptyList(),
 ) {
     val currentEvents by rememberUpdatedState(events)
     val currentPermissionsEvents by rememberUpdatedState(permissionsEvents)
     val currentSignInEvents by rememberUpdatedState(signInEvents)
+    val currentClientsEvents by rememberUpdatedState(clientsEvents)
     var tab by remember { mutableStateOf(AccessTab.WhoAmI) }
     // Each view model reads only while its own tab is selected (D3): switching tabs or leaving the screen reports not shown to the tab that was open.
     DisposableEffect(tab) {
@@ -101,6 +108,7 @@ fun AccessScreen(
             AccessTab.WhoAmI -> currentEvents::setShown
             AccessTab.Permissions -> currentPermissionsEvents::setShown
             AccessTab.SignIn -> currentSignInEvents::setShown
+            AccessTab.Clients -> currentClientsEvents::setShown
         }
         shown(true)
         onDispose { shown(false) }
@@ -110,9 +118,9 @@ fun AccessScreen(
         control = control,
         events = controlEvents,
         onNavigate = onNavigate,
-        actions = { AccessActions(state, updatedAtMillis, nowMillis, events, permissions, permissionsEvents, signIn, signInEvents, tab) },
+        actions = { AccessActions(state, updatedAtMillis, nowMillis, events, permissions, permissionsEvents, signIn, signInEvents, clients, clientsEvents, tab) },
     ) {
-        AccessBody(state, events, permissions, permissionsEvents, matchPreview, matchPreviewEvents, signIn, signInEvents, tab) { tab = it }
+        AccessBody(state, events, permissions, permissionsEvents, matchPreview, matchPreviewEvents, signIn, signInEvents, clients, clientsEvents, clientsQueues, nowMillis, tab) { tab = it }
     }
 }
 
@@ -126,6 +134,8 @@ private fun RowScope.AccessActions(
     permissionsEvents: PermissionsEvents,
     signIn: SignInState,
     signInEvents: SignInEvents,
+    clients: ClientsState,
+    clientsEvents: ClientsEvents,
     tab: AccessTab,
 ) {
     UpdatedAge.text(nowMillis, updatedAtMillis)?.let { age ->
@@ -137,12 +147,14 @@ private fun RowScope.AccessActions(
         AccessTab.Permissions ->
             permissions.screen.hasData && permissions.connectionBanner == null && permissions.refusalBanner == null && permissions.readErrorBanner == null
         AccessTab.SignIn -> signIn.screen is SignInScreen.Loaded && signIn.connectionBanner == null && signIn.refusalBanner == null && signIn.readErrorBanner == null
+        AccessTab.Clients -> clients.screen is ClientsScreen.Loaded && clients.connectionBanner == null && clients.refusalBanner == null && clients.readErrorBanner == null
     }
     IconButton(
         onClick = when (tab) {
             AccessTab.WhoAmI -> events::refreshNow
             AccessTab.Permissions -> permissionsEvents::refreshNow
             AccessTab.SignIn -> signInEvents::refreshNow
+            AccessTab.Clients -> clientsEvents::refreshNow
         },
         enabled = canRefresh,
         modifier = Modifier.testTag("refreshIcon").semantics { contentDescription = StreamClientsTexts.REFRESH },
@@ -162,10 +174,15 @@ private fun AccessBody(
     matchPreviewEvents: MatchPreviewEvents,
     signIn: SignInState,
     signInEvents: SignInEvents,
+    clients: ClientsState,
+    clientsEvents: ClientsEvents,
+    clientsQueues: List<ClientsQueueOption>,
+    nowMillis: Long,
     tab: AccessTab,
     onTab: (AccessTab) -> Unit,
 ) {
     when (tab) {
+        AccessTab.Clients -> ClientsPage(clients, clientsEvents, clientsQueues, nowMillis, tab, onTab)
         AccessTab.Permissions -> PermissionsPage(permissions, permissionsEvents, tab, onTab, matchPreview, matchPreviewEvents)
         AccessTab.SignIn -> SignInPage(signIn, signInEvents, tab, onTab)
         AccessTab.WhoAmI -> WhoAmIPage(state, events, tab, onTab)
@@ -236,7 +253,7 @@ internal fun AccessBanners(connection: String?, refusal: String?, readError: Str
     notEncrypted?.let { NotEncryptedBanner(it) }
 }
 
-internal enum class AccessTab { WhoAmI, Permissions, SignIn }
+internal enum class AccessTab { WhoAmI, Permissions, SignIn, Clients }
 
 @Composable
 internal fun TabRow(tab: AccessTab, onTab: (AccessTab) -> Unit) {
@@ -244,6 +261,7 @@ internal fun TabRow(tab: AccessTab, onTab: (AccessTab) -> Unit) {
         TabLabel(WHO_AM_I_TAB, "accessTabWhoAmI", tab == AccessTab.WhoAmI) { onTab(AccessTab.WhoAmI) }
         TabLabel(PermissionsTexts.TAB, "accessTabPermissions", tab == AccessTab.Permissions) { onTab(AccessTab.Permissions) }
         TabLabel(SignInTexts.TAB, "accessTabSignIn", tab == AccessTab.SignIn) { onTab(AccessTab.SignIn) }
+        TabLabel(ClientsTexts.TAB, "accessTabClients", tab == AccessTab.Clients) { onTab(AccessTab.Clients) }
     }
     HorizontalDivider()
 }
@@ -275,7 +293,7 @@ private fun NotEncryptedBanner(text: String) {
 }
 
 @Composable
-private fun ReadOnlyNote(text: String) {
+internal fun ReadOnlyNote(text: String) {
     Row(Modifier.testTag("accessReadOnlyNote"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ConnectionIcon(AppIcon.Visibility, SmallIconSize, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

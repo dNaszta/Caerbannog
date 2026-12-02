@@ -32,6 +32,8 @@ import dev.caerbannog.core.streams.StreamClientsViewModel
 import dev.caerbannog.core.streams.StreamListViewModel
 import dev.caerbannog.core.access.AccessContext
 import dev.caerbannog.core.access.AccessViewModel
+import dev.caerbannog.core.access.ClientsQueueLoader
+import dev.caerbannog.core.access.ClientsViewModel
 import dev.caerbannog.core.access.MatchPreviewViewModel
 import dev.caerbannog.core.access.PermissionsViewModel
 import dev.caerbannog.core.access.SignInViewModel
@@ -125,13 +127,20 @@ class AppComposition(
     val access: AccessViewModel,
     /** The Permissions tab's state holder (M10-03), a sibling of [access] on the same screen. */
     val permissions: PermissionsViewModel,
-    /** What the control refreshes and ages on the Access screen: both tabs. */
+    /** What the control refreshes and ages on the Access screen: all four tabs. */
     internal val accessTarget: RefreshTarget,
     /** The match preview form's state holder (M10-04), under the Permissions tab's tables; it asks the pure matcher and sends nothing. */
     val matchPreview: MatchPreviewViewModel,
     /** The Sign-in tab's state holder (M10-05), a sibling of [access] and [permissions]; it gets the held secret only as a lambda, so the UI never sees it. */
     val signIn: SignInViewModel,
+    /** The Clients tab's state holder (M10-06), a sibling of [access], [permissions] and [signIn]; the gateway guards with the held secret, so it is not passed here. */
+    val clients: ClientsViewModel,
+    /** The queue names of the Clients picker (M10-06 part B), read by the tab itself on request. */
+    val clientsQueueLoader: ClientsQueueLoader,
 ) {
+    /** The Clients tab's events, mapped onto [clients]. */
+    val clientsEvents: ClientsEventsAdapter = ClientsEventsAdapter(clients, clientsQueueLoader)
+
     /** The Sign-in tab's events, mapped onto [signIn]. */
     val signInEvents: SignInEventsAdapter = SignInEventsAdapter(signIn)
 
@@ -158,6 +167,8 @@ class AppComposition(
             access.close()
             permissions.close()
             signIn.close()
+            clients.close()
+            clientsQueueLoader.close()
             control.close()
             streamListScope.cancel()
         } finally {
@@ -247,9 +258,17 @@ fun createAppComposition(
         context = viewModel.state.map(::accessContext).stateIn(streamListScope, SharingStarted.Eagerly, accessContext(viewModel.state.value)),
         heldSecret = active::heldSecret,
     )
+    val clients = ClientsViewModel(
+        active = active,
+        settings = appSettings,
+        scope = streamListScope,
+        clock = clock,
+        reconnect = viewModel::connect,
+        context = viewModel.state.map(::accessContext).stateIn(streamListScope, SharingStarted.Eagerly, accessContext(viewModel.state.value)),
+    )
     val accessTarget = AccessRefreshTarget(
-        access, permissions, signIn,
-        combine(access.updatedAtMillis, permissions.updatedAtMillis, signIn.updatedAtMillis) { a, p, s -> listOfNotNull(a, p, s).maxOrNull() }.stateIn(streamListScope, SharingStarted.Eagerly, null),
+        access, permissions, signIn, clients,
+        combine(access.updatedAtMillis, permissions.updatedAtMillis, signIn.updatedAtMillis, clients.updatedAtMillis) { a, p, s, c -> listOfNotNull(a, p, s, c).maxOrNull() }.stateIn(streamListScope, SharingStarted.Eagerly, null),
     )
     // Ruling 8: a stream open means the tab is the screen the control ages and refreshes; Disconnect of the held connection closes it,
     // a switch or a lost connection keeps it (the tab then shows the new broker's answer or its stale rows).
@@ -278,7 +297,7 @@ fun createAppComposition(
         }
     }
     return AppComposition(viewModel, active, streamList, streamClients, control, navigation, StreamListEventsAdapter(streamList), StreamClientsEventsAdapter(streamClients, navigation), topology, migrationHistory, migrationFolderPorts(appSettings, migrationFolderChooser, migrationHistory),
-        FilePlanDraftStore(planDraftFile, NowProvider { System.currentTimeMillis() }), appSettings, streamListScope, migrateFromThree, navigationFeatures, HeldLiveSourceProvider(active, session, streamListScope), access, permissions, accessTarget, matchPreview, signIn)
+        FilePlanDraftStore(planDraftFile, NowProvider { System.currentTimeMillis() }), appSettings, streamListScope, migrateFromThree, navigationFeatures, HeldLiveSourceProvider(active, session, streamListScope), access, permissions, accessTarget, matchPreview, signIn, clients, ClientsQueueLoader(active, streamListScope))
 }
 
 // The remembered folder lives in settings.json; a settings object of another kind (a test's) only remembers it until the app closes.

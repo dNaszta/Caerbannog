@@ -2,6 +2,13 @@ package dev.caerbannog.core.access.fakes
 
 import dev.caerbannog.core.access.AccessGateway
 import dev.caerbannog.core.access.AccessResult
+import dev.caerbannog.core.access.ClientConnection
+import dev.caerbannog.core.access.ClientsLimits
+import dev.caerbannog.core.access.ConnectionPage
+import dev.caerbannog.core.access.ConsumerList
+import dev.caerbannog.core.access.PublishesTo
+import dev.caerbannog.core.access.QueueConsumer
+import dev.caerbannog.core.access.QueuePublishers
 import dev.caerbannog.core.access.OAuthPlugin
 import dev.caerbannog.core.access.PatternCell
 import dev.caerbannog.core.access.PatternReading
@@ -12,6 +19,9 @@ import dev.caerbannog.core.access.UserNames
 import dev.caerbannog.core.access.UserPermissions
 import dev.caerbannog.core.access.WhoAmI
 import dev.caerbannog.core.connections.fakes.CallGate
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicReference
 
@@ -30,6 +40,14 @@ import java.util.concurrent.atomic.AtomicReference
  * with no row answers an empty [UserPermissions], an empty pattern is [PatternReading.NoPermission], and like the real gateway every name and pattern passes
  * [SecretGuard] (so a name that looks like a token comes out as the hidden marker). The fake keeps no hash and no tag of any user: there is nothing to leak.
  * Requests are recorded as "whoami", "vhosts", "users" and "permissions:<user>" (the real gateway does two GETs for that last one).
+ *
+ * M10-06 (measured by the spike M10-00, S-D to S-H, S-N, S-O): `connections(page)` pages like the broker (pages of at most
+ * [ClientsLimits.PAGE_SIZE], `total_count` the whole list, a page past the last one is [AccessResult.Unexpected]), `consumers()` ignores paging (one answer, bounded to
+ * [ClientsLimits.MAX_CONSUMERS] with `cut`), a `management` user sees only the connections, channels and consumers of its own user NAME (shared names share visibility), a
+ * `monitoring` or `administrator` user sees all. Records are built as the broker returns them (every client property, noise fields included, hostile values on demand, see
+ * [HostileValues]) and then pass the SAME `SecretGuard` allow-list as the real gateway, so what a test sees is what leaves the real gateway. Publishers of a queue: the queue
+ * lists its exchanges, an exchange lists the users publishing to it ONLY when [detailedRates] is true (the default rates mode lists none, S-G). Requests are recorded as
+ * "connections:<page>", "consumers" and "queue-publishers:<vhost>/<queue>". The fake has no call that could change a broker or read a queue message.
  */
 class FakeAccessGateway : AccessGateway {
     @Volatile var user: String = "svc-orders"
@@ -87,6 +105,198 @@ class FakeAccessGateway : AccessGateway {
 
     /** M10-05: the hosts every request went to: the "no request to any identity provider" scenario compares this set to the profile's host. */
     val requestedHosts: MutableSet<String> = Collections.synchronizedSet(LinkedHashSet())
+
+    // ---- M10-06 ------------------------------------------------------------------------------------------------------------------------------------------------
+
+    /** The broker runs with `management.rates_mode = detailed` (S-G): exchanges list the users that publish to them. Default false (the default mode lists none). */
+    @Volatile var detailedRates: Boolean = false
+
+    /** When set, `connections` answers this for every page (for example `Unexpected("HTTP 500")`). */
+    @Volatile var connectionsFailure: AccessResult<ConnectionPage>? = null
+
+    /** When set, `consumers` answers this. */
+    @Volatile var consumersFailure: AccessResult<ConsumerList>? = null
+
+    /** When set, `queuePublishers` answers this (for example `NotAuthorised`). */
+    @Volatile var publishersFailure: AccessResult<QueuePublishers>? = null
+
+    /** A broker whose `page_count` and `total_count` are not what its pages hold (a broken or hostile one): pages cycle through the real ones and are non-empty. Null: honest. */
+    @Volatile var reportedPageCount: Int? = null
+    @Volatile var reportedTotal: Int? = null
+
+    /** From this page on `items` is empty although `page_count` says more (the broker's count was wrong). Null: never. */
+    @Volatile var emptyFromPage: Int? = null
+
+    /** When set, `connections(n)` answers [AccessResult.Unreachable] for exactly this page number (the broker goes away mid-read). */
+    @Volatile var unreachableAtConnectionsPage: Int? = null
+
+    /** What a connection of the broker looks like before the guard: the fields that matter, and every client property the client sent (the broker returns them all, S-N). */
+    class Conn(
+        val user: String,
+        val name: String,
+        val vhost: String = "/",
+        val node: String = "rabbit@node-1",
+        val protocol: String = "AMQP 0-9-1",
+        val state: String = "running",
+        val channels: Int = 1,
+        val tls: Boolean = true,
+        val authMechanism: String = "PLAIN",
+        val connectedAt: Long = 1_795_598_146_143,
+        val clientProperties: Map<String, String> = emptyMap(),
+        val userProvidedName: String? = null,
+    )
+
+    private class Cons(val queue: String, val vhost: String, val tag: String, val user: String, val connection: String, val channel: Int, val active: Boolean, val prefetch: Int)
+
+    private val conns: MutableList<Conn> = Collections.synchronizedList(ArrayList())
+    private val consumersOf: MutableList<Cons> = Collections.synchronizedList(ArrayList())
+    private val bindings: MutableList<Triple<String, String, String>> = Collections.synchronizedList(ArrayList()) // vhost, exchange, queue
+    private val publishing: MutableList<Triple<String, String, String>> = Collections.synchronizedList(ArrayList()) // vhost, exchange, user
+    private companion object {
+        const val LYING_PAGE_BUDGET = 150
+    }
+
+    private var nextPort = 40_000
+
+    /** The broker has no connection, channel, consumer, binding or publisher any more (a test that needs an empty or a differently filled broker). */
+    fun clearClients() {
+        conns.clear(); consumersOf.clear(); bindings.clear(); publishing.clear()
+    }
+
+    /** A connection as the broker lists it; its `name` is the `ip:port -> ip:port` text unless given. Returns that name. */
+    fun addConnection(user: String, name: String? = null, clientProperties: Map<String, String> = emptyMap(), userProvidedName: String? = null, channels: Int = 1, vhost: String = "/", protocol: String = "AMQP 0-9-1", tls: Boolean = true): String {
+        val brokerName = name ?: "10.0.4.${nextPort % 250}:${nextPort++} -> 10.0.0.5:5671"
+        conns += Conn(user, brokerName, vhost = vhost, channels = channels, protocol = protocol, tls = tls, clientProperties = clientProperties, userProvidedName = userProvidedName)
+        return brokerName
+    }
+
+    /** [count] cheap connections of [user], each with the client property `connection_name` "<user>-<n>". */
+    fun addConnections(user: String, count: Int, channelsEach: Int = 1) {
+        repeat(count) { n -> addConnection(user, clientProperties = mapOf("connection_name" to "$user-${n + 1}"), channels = channelsEach) }
+    }
+
+    /** A consumer of [queue] on a channel of a connection of [user]; [connection] is the broker name of that connection. */
+    fun addConsumer(queue: String, vhost: String = "/", tag: String, user: String, connection: String, channel: Int = 1, active: Boolean = true, prefetch: Int = 0) {
+        consumersOf += Cons(queue, vhost, tag, user, connection, channel, active, prefetch)
+    }
+
+    /** The exchange [exchange] is bound to the queue [queue]: the queue lists it as an incoming exchange. */
+    fun bind(exchange: String, queue: String, vhost: String = "/") {
+        bindings += Triple(vhost, exchange, queue)
+    }
+
+    /** A channel of [user] publishes to [exchange]; the broker only says so with [detailedRates]. */
+    fun publishesTo(exchange: String, user: String, vhost: String = "/") {
+        publishing += Triple(vhost, exchange, user)
+    }
+
+    /** Hides what the connected user may not see: a `management` user sees only its own user name, a `monitoring` or `administrator` user sees all. */
+    private fun sees(owner: String): Boolean = "monitoring" in tags || "administrator" in tags || owner == user
+
+    private fun pageOf(total: Int, page: Int): Pair<IntRange, Int>? {
+        val pageCount = maxOf(1, (total + ClientsLimits.PAGE_SIZE - 1) / ClientsLimits.PAGE_SIZE)
+        if (page < 1 || page > pageCount) return null
+        val from = (page - 1) * ClientsLimits.PAGE_SIZE
+        return from until minOf(total, from + ClientsLimits.PAGE_SIZE) to pageCount
+    }
+
+    override suspend fun connections(page: Int): AccessResult<ConnectionPage> {
+        enter("connections", record = "connections:$page")
+        common()?.let { return it }
+        connectionsFailure?.let { return it }
+        if (unreachableAtConnectionsPage == page) return AccessResult.Unreachable
+        val visible = synchronized(conns) { conns.filter { sees(it.user) } }
+        val lying = reportedPageCount
+        if (lying != null) {
+            if (page < 1 || page > lying) return AccessResult.Unexpected("HTTP 400")
+            // A guard for a test of a view model that does not bound its page loop: after this many pages the fake gives up instead of letting the test run for minutes.
+            if (page > LYING_PAGE_BUDGET) return AccessResult.Unexpected("test fake: page budget exhausted")
+            val empty = emptyFromPage?.let { page >= it } == true
+            val real = maxOf(1, (visible.size + ClientsLimits.PAGE_SIZE - 1) / ClientsLimits.PAGE_SIZE)
+            val slice = if (empty || visible.isEmpty()) emptyList() else visible.slice(pageOf(visible.size, (page - 1) % real + 1)!!.first)
+            val items = slice.map { c -> connectionOf(SecretGuard.guardConnection(connectionRecord(c), heldSecret).fields) }
+            return AccessResult.Loaded(ConnectionPage(items, page, lying, reportedTotal ?: visible.size, 0))
+        }
+        val (range, pageCount) = pageOf(visible.size, page) ?: return AccessResult.Unexpected("HTTP 400")
+        var hidden = 0
+        val items = visible.slice(range).map { c ->
+            val guarded = SecretGuard.guardConnection(connectionRecord(c), heldSecret)
+            hidden += guarded.hidden
+            connectionOf(guarded.fields)
+        }
+        return AccessResult.Loaded(ConnectionPage(items, page, pageCount, visible.size, hidden))
+    }
+
+    override suspend fun consumers(): AccessResult<ConsumerList> {
+        enter("consumers")
+        common()?.let { return it }
+        consumersFailure?.let { return it }
+        val visible = synchronized(consumersOf) { consumersOf.filter { sees(it.user) } }
+        var hidden = 0
+        val all = visible.map { c ->
+            val guarded = SecretGuard.guardConsumer(consumerRecord(c), heldSecret)
+            hidden += guarded.hidden
+            val f = guarded.fields
+            QueueConsumer(
+                queue = f["queue.name"].orEmpty(), vhost = f["queue.vhost"].orEmpty(), consumerTag = f["consumer_tag"].orEmpty(), channel = f["channel_details.number"].orEmpty(),
+                connection = f["channel_details.connection_name"].orEmpty(), user = f["channel_details.user"].orEmpty(), active = f["active"] == "true", prefetch = f["prefetch_count"]?.toIntOrNull(),
+            )
+        }
+        return AccessResult.Loaded(ConsumerList(all.take(ClientsLimits.MAX_CONSUMERS), all.size, cut = all.size > ClientsLimits.MAX_CONSUMERS, hidden = hidden))
+    }
+
+    override suspend fun queuePublishers(vhost: String, queue: String): AccessResult<QueuePublishers> {
+        enter("queue-publishers", record = "queue-publishers:$vhost/$queue")
+        common()?.let { return it }
+        publishersFailure?.let { return it }
+        if (!detailedRates) return AccessResult.Loaded(QueuePublishers.PublishersUnknown)
+        val exchanges = synchronized(bindings) { bindings.filter { it.first == vhost && it.third == queue }.map { it.second }.distinct() }
+        val rows = exchanges.flatMap { x ->
+            synchronized(publishing) { publishing.filter { it.first == vhost && it.second == x && sees(it.third) }.map { it.third }.distinct() }
+                .map { u -> PublishesTo(guard(u), guard(x), guard(queue)) }
+        }
+        return AccessResult.Loaded(if (rows.isEmpty()) QueuePublishers.PublishersUnknown else QueuePublishers.Told(rows))
+    }
+
+    private fun connectionRecord(c: Conn): JsonObject {
+        val peerHost = "10.0.4.${c.name.substringBefore(':').substringAfterLast('.').filter { it.isDigit() }.ifEmpty { "1" }}"
+        val client = buildMap<String, kotlinx.serialization.json.JsonElement> {
+            c.clientProperties.forEach { (k, v) -> put(k, JsonPrimitive(v)) }
+            put("capabilities", JsonObject(mapOf("basic.nack" to JsonPrimitive(true)))) // noise the guard must drop
+        }
+        return JsonObject(
+            buildMap {
+                put("name", JsonPrimitive(c.name)); put("user", JsonPrimitive(c.user)); put("vhost", JsonPrimitive(c.vhost)); put("node", JsonPrimitive(c.node))
+                put("state", JsonPrimitive(c.state)); put("protocol", JsonPrimitive(c.protocol)); put("peer_host", JsonPrimitive(peerHost)); put("peer_port", JsonPrimitive(c.name.substringAfter(':').substringBefore(' ').toIntOrNull() ?: 0))
+                put("connected_at", JsonPrimitive(c.connectedAt)); put("channels", JsonPrimitive(c.channels)); put("auth_mechanism", JsonPrimitive(c.authMechanism)); put("ssl", JsonPrimitive(c.tls))
+                c.userProvidedName?.let { put("user_provided_name", JsonPrimitive(it)) }
+                put("client_properties", JsonObject(client))
+                // Fields the broker returns that the app must never keep (S-N / S-O): they are in the record, the guard drops them.
+                put("recv_oct", JsonPrimitive(1234)); put("garbage_collection", JsonObject(mapOf("minor_gcs" to JsonPrimitive(9)))); put("peer_cert_subject", JsonPrimitive("CN=client"))
+            },
+        )
+    }
+
+    private fun connectionOf(f: Map<String, String>): ClientConnection = ClientConnection(
+        user = f["user"].orEmpty(), name = f["name"].orEmpty(), vhost = f["vhost"].orEmpty(), node = f["node"], peer = f["peer_host"]?.let { "$it:${f["peer_port"]}" },
+        protocol = f["protocol"], state = f["state"], channels = f["channels"]?.toIntOrNull() ?: 0, tls = f["ssl"] == "true", authMechanism = f["auth_mechanism"],
+        connectedAtMillis = f["connected_at"]?.toLongOrNull(), product = f["client_properties.product"], version = f["client_properties.version"], platform = f["client_properties.platform"],
+        connectionName = f["client_properties.connection_name"] ?: f["user_provided_name"],
+    )
+
+    private fun consumerRecord(c: Cons): JsonObject = JsonObject(
+        mapOf(
+            "consumer_tag" to JsonPrimitive(c.tag), "active" to JsonPrimitive(c.active), "prefetch_count" to JsonPrimitive(c.prefetch), "ack_required" to JsonPrimitive(false),
+            "arguments" to JsonObject(mapOf("x-note" to JsonPrimitive("dropped"))), "exclusive" to JsonPrimitive(false), "activity_status" to JsonPrimitive("up"),
+            "queue" to JsonObject(mapOf("name" to JsonPrimitive(c.queue), "vhost" to JsonPrimitive(c.vhost))),
+            "channel_details" to JsonObject(
+                mapOf(
+                    "connection_name" to JsonPrimitive(c.connection), "name" to JsonPrimitive("${c.connection} (${c.channel})"), "number" to JsonPrimitive(c.channel),
+                    "node" to JsonPrimitive("rabbit@node-1"), "peer_host" to JsonPrimitive("10.0.4.1"), "peer_port" to JsonPrimitive(40_000), "user" to JsonPrimitive(c.user),
+                ),
+            ),
+        ),
+    )
 
     private class Perm(val user: String, val vhost: String, val configure: String, val write: String, val read: String)
     private class Topic(val user: String, val vhost: String, val exchange: String, val write: String, val read: String)

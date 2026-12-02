@@ -1,5 +1,6 @@
 package dev.caerbannog.datarabbit
 
+import dev.caerbannog.core.access.ClientsLimits
 import dev.caerbannog.core.connections.ConnectionProfile
 import dev.caerbannog.core.streams.StreamListRequest
 import dev.caerbannog.core.topology.TopologyCatalog.Companion.QUEUE_PAGE_SIZE
@@ -113,6 +114,18 @@ internal class ManagementRequests(baseUrl: String, private val transport: Broker
     /** M6-02: every connection of the broker (client connections, including MQTT). */
     fun connections(): String = "$base/api/connections"
 
+    /** M10-06: one page of the connections, the broker's maximum page size, only the columns of the contract (S-O: `columns` works here and keeps most of `client_properties` out). */
+    fun connectionsPage(page: Int, columns: List<String>): String = "$base/api/connections?page=$page&page_size=$CLIENTS_PAGE_SIZE&columns=${encode(columns.joinToString(","))}"
+
+    /** M10-06: every consumer in one call; the broker ignores paging here (S-O), so none is sent. */
+    fun consumerList(columns: List<String>): String = "$base/api/consumers?columns=${encode(columns.joinToString(","))}"
+
+    /** M10-06: one exchange (a plain GET, for `incoming`); the name is one path segment that cannot be `.` or `..`. */
+    fun exchangeDetail(vhost: String, name: String): String = "$base/api/exchanges/${MigrationRequests.encode(vhost)}/${MigrationRequests.encode(name)}"
+
+    /** M10-06: one queue read for its `incoming` list only (a plain GET; never the message paths under it). */
+    fun queueIncoming(vhost: String, name: String): String = "$base/api/queues/${MigrationRequests.encode(vhost)}/${MigrationRequests.encode(name)}"
+
     /** M7-08: non-destructive queue message inspection endpoint (`POST /api/queues/{vhost}/{name}/get`). */
     fun getQueueMessages(vhost: String, name: String): String = "$base/api/queues/${encode(vhost)}/${encode(name)}/get"
 
@@ -120,6 +133,7 @@ internal class ManagementRequests(baseUrl: String, private val transport: Broker
         /** One URL path segment; URLEncoder makes a space "+", which a path segment does not understand. */
         fun encode(value: String): String = URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")
 
+        private const val CLIENTS_PAGE_SIZE = ClientsLimits.PAGE_SIZE
         private const val QUEUE_COLUMNS = "name,type,messages_ready,messages_unacknowledged,consumers,leader,members,online,policy,state"
         private const val DECLARATION_COLUMNS = "name,type,durable,auto_delete,exclusive,arguments"
         private const val LIST_COLUMNS =

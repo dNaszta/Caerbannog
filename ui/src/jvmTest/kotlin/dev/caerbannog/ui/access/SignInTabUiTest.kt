@@ -71,7 +71,7 @@ class SignInTabUiTest {
     private companion object {
         /** The words the mockup draws as labels of fixed fields (frames `sign-*`); they carry no state, like the labels of the Who am I tab. Anything else drawn must come from the state. */
         val FIXED_LABELS = setOf("The connection user", "User", "Management tags", "Virtual hosts", "loading...")
-        val TAB_LABELS = setOf("Who am I", "Permissions", SignInTexts.TAB)
+        val TAB_LABELS = setOf("Who am I", "Permissions", SignInTexts.TAB, "Clients")
         val TOKEN_TEXTS = listOf(SignInTexts.TOKEN_STATEMENT, SignInTexts.TOKEN_EXPLANATION, SignInTexts.RESOLVED_LABEL, SignInTexts.PERMISSIONS_NOTE)
     }
 
