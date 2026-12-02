@@ -32,6 +32,7 @@ import dev.caerbannog.core.streams.StreamClientsViewModel
 import dev.caerbannog.core.streams.StreamListViewModel
 import dev.caerbannog.core.access.AccessContext
 import dev.caerbannog.core.access.AccessViewModel
+import dev.caerbannog.core.access.ClientsQueueLoader
 import dev.caerbannog.core.access.ClientsViewModel
 import dev.caerbannog.core.access.MatchPreviewViewModel
 import dev.caerbannog.core.access.PermissionsViewModel
@@ -134,9 +135,11 @@ class AppComposition(
     val signIn: SignInViewModel,
     /** The Clients tab's state holder (M10-06), a sibling of [access], [permissions] and [signIn]; the gateway guards with the held secret, so it is not passed here. */
     val clients: ClientsViewModel,
+    /** The queue names of the Clients picker (M10-06 part B), read by the tab itself on request. */
+    val clientsQueueLoader: ClientsQueueLoader,
 ) {
     /** The Clients tab's events, mapped onto [clients]. */
-    val clientsEvents: ClientsEventsAdapter = ClientsEventsAdapter(clients)
+    val clientsEvents: ClientsEventsAdapter = ClientsEventsAdapter(clients, clientsQueueLoader)
 
     /** The Sign-in tab's events, mapped onto [signIn]. */
     val signInEvents: SignInEventsAdapter = SignInEventsAdapter(signIn)
@@ -293,7 +296,7 @@ fun createAppComposition(
         }
     }
     return AppComposition(viewModel, active, streamList, streamClients, control, navigation, StreamListEventsAdapter(streamList), StreamClientsEventsAdapter(streamClients, navigation), topology, migrationHistory, migrationFolderPorts(appSettings, migrationFolderChooser, migrationHistory),
-        FilePlanDraftStore(planDraftFile, NowProvider { System.currentTimeMillis() }), appSettings, streamListScope, migrateFromThree, navigationFeatures, HeldLiveSourceProvider(active, session, streamListScope), access, permissions, accessTarget, matchPreview, signIn, clients)
+        FilePlanDraftStore(planDraftFile, NowProvider { System.currentTimeMillis() }), appSettings, streamListScope, migrateFromThree, navigationFeatures, HeldLiveSourceProvider(active, session, streamListScope), access, permissions, accessTarget, matchPreview, signIn, clients, ClientsQueueLoader(active, streamListScope))
 }
 
 // The remembered folder lives in settings.json; a settings object of another kind (a test's) only remembers it until the app closes.

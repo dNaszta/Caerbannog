@@ -26,6 +26,9 @@ interface ClientsEvents {
 
     /** The "By user" mode was chosen. */
     fun showUsers()
+
+    /** The "One queue or stream" mode was chosen (the chip was clicked, before any queue is): the host reads the queue names for the picker now (ruling M10-06 part B: the Clients tab reads them itself). */
+    fun queueModeChosen()
 }
 
 /** The events of a screen that has no Clients view model (the default; a test of another tab). */
@@ -45,6 +48,8 @@ object NoClientsEvents : ClientsEvents {
     override fun chooseQueue(vhost: String, queue: String) = Unit
 
     override fun showUsers() = Unit
+
+    override fun queueModeChosen() = Unit
 }
 
 /** One queue the picker of the Clients tab offers (the host fills the list from the topology it already reads; the Clients view model does not list queues). */

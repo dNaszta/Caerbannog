@@ -62,6 +62,9 @@ internal object ClientsFixtures {
     /** cl-users: every user collapsed. */
     val users: ClientsState = base.copy(groups = groups())
 
+    /** The counts of the mockup (`cl-users`): 2,300 connections, 1,236 channels, 398 consumers of one user. */
+    val bigUser: ClientsState = base.copy(groups = listOf(UserGroupView("svc-orders", connections = 2300, channels = 1236, consumers = 398, expanded = false)), totalLine = ClientsTexts.total(2300))
+
     /** cl-users with `svc-billing` expanded: a hidden name and a connection without a name. */
     val usersExpanded: ClientsState = base.copy(groups = groups(expanded = setOf("svc-billing")), hiddenNotice = ClientsTexts.hidden(1))
 

@@ -44,7 +44,7 @@ import kotlin.test.assertTrue
  * - Tab: `accessTabClients`, label [ClientsTexts.TAB], fourth after `accessTabSignIn`. Selecting it reports `clientsEvents.setShown(true)`; leaving the tab or the screen reports `false` (D3). The
  *   refresh icon (`refreshIcon`) calls `clientsEvents.refreshNow()` and is enabled only when the state is Loaded with no banner (as on the other tabs).
  * - Frames without data: NotConnected and Connecting draw `clientsMessage` only (no tab row, as Sign-in). Locked, Failed and Empty keep the tab row; each draws `clientsMessage` (`message`) and
- *   `clientsDetail` (`detail`); Failed also `clientsRetry` (text `action`, click calls `retry()`). Empty also keeps the banners, `accessReadOnlyNote`, `clientsVisibilityNotice`, the mode switch.
+ *   `clientsDetail` (`detail`); Failed also `clientsRetry` (text `action`, click calls `retry()`). Empty keeps the banners, `accessReadOnlyNote` and `clientsVisibilityNotice` but draws NO mode switch and NO filter (mockup `cl-empty`).
  * - Frame with data (Loaded, Loading): root `clientsScreen` holding, in this order, the banners (`AccessBanners`: `accessConnectionBanner`, `accessRefusalBanner`, `accessReadErrorBanner`,
  *   `accessNotEncrypted`, with their own Retry), the tab row, `accessReadOnlyNote`, `clientsVisibilityNotice`, the mode switch (`clientsModeUsers` "By user", `clientsModeQueue`
  *   "One queue or stream"), the filter field (`clientsFilter`, the text field node itself, shows `state.userFilter`, typing calls `setUserFilter(all text)`) and `clientsContent` (dimmed while stale).
@@ -78,6 +78,7 @@ class ClientsTabUiTest {
         override fun openConnection(name: String?) { calls += "open:$name" }
         override fun chooseQueue(vhost: String, queue: String) { calls += "queue:$vhost:$queue" }
         override fun showUsers() { calls += "users" }
+        override fun queueModeChosen() { calls += "queueMode" }
     }
 
     private class WhoEvents : AccessEvents {
@@ -176,11 +177,19 @@ class ClientsTabUiTest {
         assertEquals(s.sharedNameNotice, text("clientsSharedNameNotice"))
         for (g in s.groups) {
             assertEquals(g.user, text("clientsUserName:${g.user}"))
-            assertEquals(g.connections.toString(), text("clientsUserConnections:${g.user}"))
-            assertEquals(g.channels.toString(), text("clientsUserChannels:${g.user}"))
-            assertEquals(g.consumers.toString(), text("clientsUserConsumers:${g.user}"))
+            assertEquals(ClientsTexts.grouped(g.connections), text("clientsUserConnections:${g.user}"))
+            assertEquals(ClientsTexts.grouped(g.channels), text("clientsUserChannels:${g.user}"))
+            assertEquals(ClientsTexts.grouped(g.consumers), text("clientsUserConsumers:${g.user}"))
         }
         absent("clientsMessage", "clientsLoading", "clientsReading", "clientsVisibilityNotice", "clientsHiddenNotice", "clientsReadCutNotice", "clientsConsumersCutNotice", "clientsQueue")
+    }
+
+    @Test
+    fun `the counts of a user row read with thousands separators, as in the mockup`() = runDesktopComposeUiTest(1280, 900) {
+        show(ClientsFixtures.bigUser)
+        assertEquals("1,236", text("clientsUserChannels:svc-orders"))
+        assertEquals("2,300", text("clientsUserConnections:svc-orders"))
+        assertEquals("398", text("clientsUserConsumers:svc-orders"))
     }
 
     @Test
@@ -266,7 +275,14 @@ class ClientsTabUiTest {
         assertEquals(ClientsTexts.EMPTY, text("clientsMessage"))
         assertEquals(ClientsTexts.EMPTY_DETAIL, text("clientsDetail"))
         present("accessTabClients", "accessReadOnlyNote")
-        absent("clientsRetry", "clientsUserList", "accessReadErrorBanner", "accessRefusalBanner", "accessConnectionBanner")
+        absent("clientsRetry", "clientsUserList", "accessReadErrorBanner", "accessRefusalBanner", "accessConnectionBanner", "clientsModeUsers", "clientsModeQueue", "clientsFilter")
+    }
+
+    @Test
+    fun `an empty list for a management user keeps the notice and still draws no mode switch and no filter`() = runDesktopComposeUiTest(1280, 900) {
+        show(ClientsFixtures.emptyManagement)
+        assertEquals(StreamClientsTexts.OWN_CONNECTIONS_NOTICE, text("clientsVisibilityNotice"))
+        absent("clientsModeUsers", "clientsModeQueue", "clientsFilter")
     }
 
     @Test
@@ -356,9 +372,9 @@ class ClientsTabUiTest {
         present("clientsQueuePicker")
         ClientsFixtures.queues.forEach { present("clientsQueueOption:${it.vhost}:${it.name}") }
         onNodeWithTag("clientsQueueOption:/orders:orders", useUnmergedTree = true).performClick()
-        assertEquals(listOf("queue:/orders:orders"), events.calls)
+        assertEquals(listOf("queueMode", "queue:/orders:orders"), events.calls, "choosing the mode tells the host first (it reads the queue names), then the queue")
         onNodeWithTag("clientsModeUsers").performClick()
-        assertEquals(listOf("queue:/orders:orders", "users"), events.calls)
+        assertEquals(listOf("queueMode", "queue:/orders:orders", "users"), events.calls)
     }
 
     @Test
@@ -444,7 +460,7 @@ class ClientsTabUiTest {
     @Test
     fun `the events of the tab read, filter and navigate, nothing else`() {
         val names = ClientsEvents::class.java.methods.filter { !Modifier.isStatic(it.modifiers) }.map { it.name }.toSet()
-        assertEquals(setOf("setShown", "refreshNow", "retry", "setUserFilter", "toggleUser", "openConnection", "chooseQueue", "showUsers"), names, "a new event needs the architect")
+        assertEquals(setOf("setShown", "refreshNow", "retry", "setUserFilter", "toggleUser", "openConnection", "chooseQueue", "showUsers", "queueModeChosen"), names, "a new event needs the architect")
     }
 
     // ---------------------------------------------------------------- narrow window, big font

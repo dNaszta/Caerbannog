@@ -404,6 +404,13 @@ class ManagementAccessGatewayClientsTest {
     }
 
     @Test
+    fun `the same user on two exchanges is two rows, one per exchange`() {
+        val queue = queueWith("x1", "x2")
+        val result = withGateway({ path -> if (path.startsWith("/api/queues/")) ok(queue) else ok(exchangeOf("svc")) }) { it.queuePublishers("/", "q") }
+        assertEquals(AccessResult.Loaded(QueuePublishers.Told(listOf(PublishesTo("svc", "x1", "q"), PublishesTo("svc", "x2", "q")))), result)
+    }
+
+    @Test
     fun `the virtual host and the names are one encoded path segment each, a name with a slash or a space cannot add a segment`() {
         val rig = Rig()
         withGateway({ ok(queueA) }, rig) { it.queuePublishers("my vhost/1", "a/b c") }

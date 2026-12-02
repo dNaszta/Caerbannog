@@ -1886,7 +1886,7 @@ class AccessViewSteps {
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     private fun assertDrawnClientsScreenHasNoForbiddenControl() {
         val ownEvents = dev.caerbannog.ui.access.ClientsEvents::class.java.methods.filter { !Modifier.isStatic(it.modifiers) }.map { it.name }.toSet()
-        assertEquals(setOf("setShown", "refreshNow", "retry", "setUserFilter", "toggleUser", "openConnection", "chooseQueue", "showUsers"), ownEvents, "the Clients tab events read, filter and navigate only")
+        assertEquals(setOf("setShown", "refreshNow", "retry", "setUserFilter", "toggleUser", "openConnection", "chooseQueue", "showUsers", "queueModeChosen"), ownEvents, "the Clients tab events read, filter and navigate only")
         val forbidden = Regex("close|disconnect|stop|delete|purge|acknowledge|\\back\\b|reject|requeue|get message|consume message|kill", RegexOption.IGNORE_CASE)
         val chip = dev.caerbannog.core.connections.ConnectionControlState(
             chip = dev.caerbannog.core.connections.ConnectionChipState(

@@ -44,4 +44,12 @@ class ClientsStateDisplayTextTest {
         val known = setOf("message", "detail", "readOnlyNote", "totalLine", "readingLine", "sharedNameNotice", "visibilityNotice", "hiddenNotice", "readCutNotice", "consumersCutNotice", "action", "connectionBanner", "refusalBanner", "readErrorBanner", "notEncrypted")
         assertTrue(stringProps.toSet() == known, "a String property was added to ClientsState: ${stringProps.toSet() - known}; put it in toDisplayText and in this test")
     }
+
+    @Test
+    fun `the counts of a user read with thousands separators in the display text too, so what is shown is what is copied`() {
+        val state = ClientsState(screen = ClientsScreen.Loaded, message = null, groups = listOf(UserGroupView("svc-orders", connections = 2300, channels = 1236, consumers = 398, expanded = false)))
+        val line = state.toDisplayText().lines().single { "svc-orders" in it }
+        assertTrue("2,300" in line && "1,236" in line && "398" in line, line)
+        assertTrue("1236" !in line && "2300" !in line, "a plain number is in the copy but the screen shows the grouped one: $line")
+    }
 }
