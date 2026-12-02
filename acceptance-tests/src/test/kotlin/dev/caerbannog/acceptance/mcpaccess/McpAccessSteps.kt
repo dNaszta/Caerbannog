@@ -304,7 +304,8 @@ class McpAccessSteps {
     @Then("nothing was sent to the broker")
     fun nothingSent() {
         assertEquals(emptyList(), requests())
-        assertEquals(emptyList(), providerCalls.toList(), "no connection was opened")
+        // A 3.x profile has a held connection (the call is answered NotOffered, nothing goes out); any other "nothing sent" scenario is rejected before a connection is opened.
+        if (!fake.notOffered) assertEquals(emptyList(), providerCalls.toList(), "no connection was opened")
     }
 
     // ---------------------------------------------------------------- shared states

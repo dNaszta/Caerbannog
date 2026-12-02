@@ -29,6 +29,7 @@ internal class AccessToolsWorld(
     val fake: FakeAccessGateway = FakeAccessGateway(),
     val providerFails: Throwable? = null,
     withProvider: Boolean = true,
+    val gateway: AccessGateway? = null,
 ) {
     private class Repo(val list: MutableList<ConnectionProfile>) : ConnectionProfileRepository {
         override fun list(): List<ConnectionProfile> = list
@@ -49,7 +50,7 @@ internal class AccessToolsWorld(
     val server = McpServer(
         profileRepository = Repo(mutableListOf(prodEu, prodPlain, orders)), connectionChecker = Reachable,
         streamCatalogProvider = { _, _ -> FakeStreamCatalog() }, streamOffsetsProvider = { _, _ -> FakeStreamOffsets() }, topologyCatalogProvider = { _, _ -> FakeTopologyCatalog() },
-        accessGatewayProvider = if (withProvider) ({ p: ConnectionProfile -> providerCalls += p; providerFails?.let { throw it }; fake as AccessGateway }) else null,
+        accessGatewayProvider = if (withProvider) ({ p: ConnectionProfile -> providerCalls += p; providerFails?.let { throw it }; (gateway ?: fake) as AccessGateway }) else null,
     )
 
     init {

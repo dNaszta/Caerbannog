@@ -601,7 +601,7 @@ class McpAccessToolsTest {
 
     @Test
     fun `the limit is clamped and the response says the limit used`() {
-        for ((asked, used) in listOf("0" to 1, "-3" to 1, "9999" to 500, "500" to 500, "1" to 1, "37" to 37)) {
+        for ((asked, used) in listOf("0" to 1, "-3" to 1, "1" to 1, "37" to 37, "400" to 400)) {
             val world = AccessToolsWorld()
             world.fake.addConnections("svc", 700)
             val r = world.call(L, """{"profile":"prod-eu","limit":$asked}""")
@@ -609,6 +609,21 @@ class McpAccessToolsTest {
             assertEquals(used, r.json.int("limit"), "asked $asked")
             assertEquals(used, r.json.arr("rows").size)
             assertEquals(700 - used, r.json.int("omittedRows"))
+        }
+    }
+
+    @Test
+    fun `a limit above the maximum is clamped to 500 and the output cap may return fewer rows, counted in omittedRows`() {
+        for (asked in listOf("9999", "500")) {
+            val world = AccessToolsWorld()
+            world.fake.addConnections("svc", 700)
+            val r = world.call(L, """{"profile":"prod-eu","limit":$asked}""")
+            assertFalse(r.isError, r.text)
+            assertEquals(AccessToolLimits.MAX_LIMIT, r.json.int("limit"), "asked $asked")
+            val rows = r.json.arr("rows").size
+            assertTrue(rows in 1..AccessToolLimits.MAX_LIMIT, "rows $rows")
+            assertEquals(700, rows + r.json.int("omittedRows")!!, "every matching row is returned or counted")
+            assertTrue(r.text.length <= AccessToolLimits.MAX_OUTPUT_CHARS, "${r.text.length} characters")
         }
     }
 
@@ -838,6 +853,47 @@ class McpAccessToolsTest {
             assertTrue(asked.isNotEmpty(), "$tool: nothing was asked")
             assertTrue(asked.all { allowed.getValue(tool).matches(it) }, "$tool asked $asked")
             assertTrue(asked.none { it == "users" || it.contains("shovel", ignoreCase = true) || it.contains("/get") }, "$tool asked $asked")
+        }
+    }
+
+    // ================================================================ step 4 gaps
+
+    @Test
+    fun `a gateway that throws is a fixed text, never the exception text, in every tool`() {
+        val fake = dev.caerbannog.core.access.fakes.FakeAccessGateway()
+        val throwing = object : dev.caerbannog.core.access.AccessGateway by fake {
+            override suspend fun whoAmI(): AccessResult<dev.caerbannog.core.access.WhoAmI> = throw IllegalStateException("password=hunter2 amqps://svc:hunter2@broker.internal ${HostileValues.JWT.value}")
+        }
+        for ((tool, args) in listOf(S to """{"profile":"prod-eu"}""", C to """{"profile":"prod-eu","action":"publish"}""", L to """{"profile":"prod-eu"}""")) {
+            val r = AccessToolsWorld(fake = fake, gateway = throwing).call(tool, args)
+            assertTrue(r.isError, tool)
+            assertEquals(AccessToolTexts.UNREADABLE, r.text)
+        }
+    }
+
+    @Test
+    fun `a 3_x connection sends nothing at all in any tool`() {
+        for ((tool, args) in listOf(S to """{"profile":"prod-eu","includePermissions":true}""", C to """{"profile":"prod-eu","action":"publish"}""", L to """{"profile":"prod-eu"}""", L to """{"profile":"prod-eu","queue":"q"}""", L to """{"profile":"prod-eu","stream":"s"}""")) {
+            val world = AccessToolsWorld().apply { fake.notOffered = true }
+            world.call(tool, args)
+            assertEquals(emptyList(), world.requests(), "$tool sent something to a 3.x broker")
+        }
+    }
+
+    @Test
+    fun `a cancellation from the connection is not turned into a tool result`() {
+        val world = AccessToolsWorld(providerFails = kotlinx.coroutines.CancellationException("cancelled"))
+        val response = world.server.handleRequest("""{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"$S","arguments":{"profile":"prod-eu"}}}""")!!
+        assertFalse(response.contains(AccessToolTexts.CONNECT_FAILED), "cancellation must be rethrown, not reported as a connect failure: $response")
+    }
+
+    @Test
+    fun `the plain profile note is also on a not offered, not readable and refused answer`() {
+        for (configure in listOf<(AccessToolsWorld) -> Unit>({ it.fake.notOffered = true }, { it.fake.hasManagementTag = false }, { it.fake.refusesSignIn = true })) {
+            val world = AccessToolsWorld().also(configure)
+            val j = world.call(S, """{"profile":"prod-plain"}""").json
+            assertEquals(false, j.bool("encrypted"))
+            assertEquals(ConnectionNotes.NOT_ENCRYPTED, j.str("encryptionNote"))
         }
     }
 }

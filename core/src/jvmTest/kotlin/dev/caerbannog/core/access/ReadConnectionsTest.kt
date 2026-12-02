@@ -83,7 +83,7 @@ class ReadConnectionsTest {
         assertIs<AccessResult.NoManagementTag>(readConnections(locked))
         val threeX = FakeAccessGateway().apply { notOffered = true }
         assertIs<AccessResult.NotOffered>(readConnections(threeX))
-        assertEquals(1, threeX.pages().size, "a 3.x answer ends the read at once")
+        assertEquals(0, threeX.pages().size, "a 3.x broker is sent nothing (the fake logs requests sent, as the real gateway)")
     }
 
     @Test
