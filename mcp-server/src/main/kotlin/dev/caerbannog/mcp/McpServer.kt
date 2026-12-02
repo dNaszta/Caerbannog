@@ -1182,7 +1182,12 @@ class McpServer(
         while (true) {
             val line = reader.readLine() ?: break
             if (line.isBlank()) continue
-            val response = handleRequest(line)
+            // One cancelled call must not end the server: answer it with a fixed text (never the exception message, it may carry secrets) and serve the next line.
+            val response = try {
+                handleRequest(line)
+            } catch (_: CancellationException) {
+                json.encodeToString(JsonRpcResponse(error = JsonRpcError(code = -32603, message = "Request cancelled")))
+            }
             if (response != null) {
                 output.println(response)
                 output.flush()
