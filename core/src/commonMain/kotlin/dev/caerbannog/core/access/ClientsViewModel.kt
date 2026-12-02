@@ -25,9 +25,6 @@ import kotlinx.coroutines.launch
  * `readingLine` while more pages are due, never more than one call at a time, cancelled with the load), then `consumers()` once; nothing else (the broker channel list is
  * never read; the Channels column is the sum of the connections' `channels`). In [ClientsMode.Queue] each load also asks `queuePublishers()` for the chosen queue.
  * Filters and expand/collapse are local: no request. Redaction happens at the gateway boundary (`SecretGuard`), so every text here is already guarded.
- *
- * @param heldSecret the held password as the connection holder has it. The gateway reads it itself for the guard; it is accepted here so that every Access view model has the same
- * constructor, and it is never stored or put in a state.
  */
 class ClientsViewModel(
     private val active: ActiveConnection,
@@ -36,7 +33,6 @@ class ClientsViewModel(
     private val clock: RefreshClock,
     private val reconnect: suspend (String) -> Unit,
     private val context: StateFlow<AccessContext?>,
-    @Suppress("UNUSED_PARAMETER") heldSecret: () -> String? = { null },
 ) : AutoCloseable, RefreshTarget {
     private var link: LinkState = active.state.value
     private var source: StreamSource? = active.source
@@ -65,7 +61,7 @@ class ClientsViewModel(
     private var progress: Pair<Int, Int>? = null
 
     /** What one read holds. [consumers] is null until the consumer list arrived. */
-    private class Read(val tags: List<String>, val connections: List<ClientConnection>, val total: Int, val consumers: ConsumerList?, val hidden: Int)
+    private class Read(val tags: List<String>, val connections: List<ClientConnection>, val total: Int, val consumers: ConsumerList?, val hidden: Int, val cut: Boolean = false)
 
     private class Failure(val reason: String, val message: String)
 
@@ -244,6 +240,7 @@ class ClientsViewModel(
         var total = 0
         var page = 1
         var pageCount = 1
+        var cut = false
         while (page <= pageCount) {
             val answer = ask(src) { src.access.connections(page) } ?: return
             val got = when (answer) {
@@ -262,27 +259,35 @@ class ClientsViewModel(
             progress = if (page < pageCount && got.items.isNotEmpty()) connections.size to total else null
             // The first read shows what arrived; a refresh keeps the older list on screen until every page is in.
             if (firstRead) {
-                read = Read(tags, connections.toList(), total, consumers = null, hidden = hidden)
+                read = Read(tags, connections.toList(), total, consumers = null, hidden = hidden, cut = false)
                 locked = false
                 failure = null
                 render()
             } else if (progress != null) {
                 render()
             }
-            if (got.items.isEmpty()) break
+            if (got.items.isEmpty()) {
+                cut = page < pageCount
+                break
+            }
+            if (page >= ClientsLimits.MAX_PAGES) {
+                // A wrong or huge page_count must not keep the loop reading for ever: the screen says the list is cut.
+                cut = page < pageCount
+                break
+            }
             page++
         }
         progress = null
 
         val consumers = when (val answer = ask(src) { src.access.consumers() } ?: return) {
             is AccessResult.Loaded -> answer.value
-            AccessResult.NoManagementTag -> return commitWithoutConsumers(tags, connections, total, hidden) { unreadable("HTTP 401") }
-            AccessResult.NotAuthorised -> return commitWithoutConsumers(tags, connections, total, hidden) { refused() }
-            AccessResult.NotFound -> return commitWithoutConsumers(tags, connections, total, hidden) { unreadable("HTTP 404") }
-            is AccessResult.Unexpected -> return commitWithoutConsumers(tags, connections, total, hidden) { unreadable(answer.reason) }
+            AccessResult.NoManagementTag -> return commitWithoutConsumers(tags, connections, total, hidden, cut) { unreadable("HTTP 401") }
+            AccessResult.NotAuthorised -> return commitWithoutConsumers(tags, connections, total, hidden, cut) { refused() }
+            AccessResult.NotFound -> return commitWithoutConsumers(tags, connections, total, hidden, cut) { unreadable("HTTP 404") }
+            is AccessResult.Unexpected -> return commitWithoutConsumers(tags, connections, total, hidden, cut) { unreadable(answer.reason) }
             else -> return
         }
-        read = Read(tags, connections.toList(), total, consumers, hidden + consumers.hidden)
+        read = Read(tags, connections.toList(), total, consumers, hidden + consumers.hidden, cut)
         locked = false
         failure = null
         banners.succeeded(clock.nowMillis())
@@ -292,8 +297,8 @@ class ClientsViewModel(
     }
 
     /** The connections are in, the consumers are not: keep the older consumers, show what arrived, then say what went wrong. */
-    private fun commitWithoutConsumers(tags: List<String>, connections: List<ClientConnection>, total: Int, hidden: Int, problem: () -> Unit) {
-        read = Read(tags, connections.toList(), total, read?.consumers, hidden)
+    private fun commitWithoutConsumers(tags: List<String>, connections: List<ClientConnection>, total: Int, hidden: Int, cut: Boolean, problem: () -> Unit) {
+        read = Read(tags, connections.toList(), total, read?.consumers, hidden, cut)
         problem()
     }
 
@@ -386,6 +391,7 @@ class ClientsViewModel(
             sharedNameNotice = if (groups.isNotEmpty()) ClientsTexts.SHARED_NAME_NOTICE else null,
             visibilityNotice = if (own) StreamClientsTexts.OWN_CONNECTIONS_NOTICE else null,
             hiddenNotice = if (data.hidden > 0) ClientsTexts.hidden(data.hidden) else null,
+            readCutNotice = if (data.cut) ClientsTexts.pagesCut(data.connections.size, data.total) else null,
             consumersCutNotice = consumers?.takeIf { it.cut }?.let { ClientsTexts.consumersCut(it.items.size, it.total) },
             queue = chosen?.takeIf { !byUser }?.let { (vhost, name) ->
                 QueueView(

@@ -91,11 +91,14 @@ internal class ManagementAccessGateway(
             if (exchanges.isEmpty()) return@andThen AccessResult.Loaded(QueuePublishers.PublishersUnknown)
             val asked = exchanges.take(ClientsLimits.MAX_PUBLISHER_EXCHANGES)
             val secret = heldSecret()
-            val rows = LinkedHashSet<PublishesTo>()
+            // Deduped on the raw names BEFORE redaction: two different users that both look like a secret are two rows, not one "hidden" row.
+            val rows = LinkedHashMap<Pair<String, String>, PublishesTo>()
             for (exchange in asked) {
                 when (val answer = read(requests.exchangeDetail(vhost, exchange), { root, _ -> parseExchangeUsers(root) })) {
                     is AccessResult.Loaded -> answer.value.forEach { user ->
-                        rows += PublishesTo(SecretGuard.redact(user, secret).text, SecretGuard.redact(exchange, secret).text, SecretGuard.redact(queue, secret).text)
+                        rows.getOrPut(user to exchange) {
+                            PublishesTo(SecretGuard.redact(user, secret).text, SecretGuard.redact(exchange, secret).text, SecretGuard.redact(queue, secret).text)
+                        }
                     }
                     AccessResult.Unreachable -> return@andThen AccessResult.Unreachable
                     else -> Unit
@@ -103,7 +106,7 @@ internal class ManagementAccessGateway(
             }
             AccessResult.Loaded(
                 if (rows.isEmpty()) QueuePublishers.PublishersUnknown
-                else QueuePublishers.Told(rows.toList(), cut = exchanges.size > ClientsLimits.MAX_PUBLISHER_EXCHANGES),
+                else QueuePublishers.Told(rows.values.toList(), cut = exchanges.size > ClientsLimits.MAX_PUBLISHER_EXCHANGES),
             )
         }
 
