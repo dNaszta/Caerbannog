@@ -3,6 +3,7 @@ package dev.caerbannog.core.access
 import dev.caerbannog.core.connections.ActiveConnection
 import dev.caerbannog.core.connections.StreamSource
 import dev.caerbannog.core.streams.CatalogResult
+import dev.caerbannog.core.streams.StreamListRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,8 +25,8 @@ data class ClientsQueueChoice(val vhost: String, val name: String, val kind: Cli
  * - Lazy: nothing is read until [open]. [open] means "the mode One queue or stream was chosen": it reads now (a read that is still running is replaced). [refreshNow] is the manual refresh
  *   of the Clients tab: it re-reads ONLY when [open] was called and [stop] has not been since; otherwise it does nothing. Never polled: no timer, no read without one of these calls.
  * - [stop] (the mode "By user" was chosen, or the tab was hidden) cancels a running read and makes [refreshNow] a no-op until the next [open]; the options already read stay.
- * - What it reads: the held connection's own virtual host (`StreamSource.vhost`), page 1 up to the broker's `pageCount` but at most [MAX_PAGES] pages (5,000 queues). The catalog never returns
- *   streams (they are left out); the result is sorted by name (case-sensitive, as the broker sorts). A page that fails (any non-success answer) makes the options EMPTY: no banner, no text.
+ * - What it reads: the held connection's own virtual host (`StreamSource.vhost`), page 1 up to the broker's `pageCount` but at most [MAX_PAGES] pages (5,000 queues). The topology catalog never returns
+ *   streams, so they are read with `catalog.listStreams` (M10-07); the result is one list sorted by name (case-sensitive, as the broker sorts). A page that fails (any non-success answer) makes the options EMPTY: no banner, no text.
  * - A different connection (the held source changes) or no connection clears the options and the wish: the picker never offers the queues of another broker.
  * Triggering is the host's job: `ClientsEventsAdapter` calls [open] on the new UI event `queueModeChosen`, [stop] on `showUsers` and on `setShown(false)`, and [refreshNow] with the tab's refresh.
  */
@@ -92,25 +93,44 @@ class ClientsQueueLoader(private val active: ActiveConnection, private val scope
         }
     }
 
-    /** Names of the non-stream queues of the connection's own virtual host, sorted; any failed page makes the whole list empty (no partial list, no text). */
+    /**
+     * The queues (`topology.queues`) and the streams (`catalog.listStreams`, page size [STREAM_PAGE_SIZE]) of the connection's own virtual host as one list sorted by name; any failed page of either
+     * read makes the whole list empty (no partial list, no text). A super stream partition is a plain stream and so its own entry.
+     */
     private suspend fun readAll(src: StreamSource): List<ClientsQueueChoice> {
-        val names = ArrayList<String>()
+        val queues = ArrayList<ClientsQueueChoice>()
         var page = 1
         var pages = 1
         while (page <= pages && page <= MAX_PAGES) {
             when (val answer = src.topology.queues(src.vhost, page)) {
                 is CatalogResult.Success -> {
-                    names += answer.value.rows.map { it.name }
+                    queues += answer.value.rows.map { ClientsQueueChoice(src.vhost, it.name, ClientsTargetKind.Queue) }
                     pages = answer.value.pageCount
                 }
                 else -> return emptyList()
             }
             page++
         }
-        return names.sorted().map { ClientsQueueChoice(src.vhost, it) }
+        val streams = ArrayList<ClientsQueueChoice>()
+        page = 1
+        pages = 1
+        while (page <= pages && page <= MAX_PAGES) {
+            when (val answer = src.catalog.listStreams(StreamListRequest(vhost = src.vhost, page = page, pageSize = STREAM_PAGE_SIZE))) {
+                is CatalogResult.Success -> {
+                    streams += answer.value.rows.map { ClientsQueueChoice(src.vhost, it.name, ClientsTargetKind.Stream) }
+                    pages = answer.value.pageCount
+                }
+                else -> return emptyList()
+            }
+            page++
+        }
+        return (queues + streams).sortedBy { it.name }
     }
 
     companion object {
         const val MAX_PAGES: Int = 10
+
+        /** The broker's maximum page size for the stream list. */
+        const val STREAM_PAGE_SIZE: Int = 500
     }
 }

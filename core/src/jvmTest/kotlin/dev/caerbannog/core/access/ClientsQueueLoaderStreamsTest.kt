@@ -28,6 +28,11 @@ class ClientsQueueLoaderStreamsTest {
         val topology = h.gateway.topologyOf("prod-eu")
         val streams = h.gateway.catalogOf("prod-eu")
         val profile = h.prod.copy(virtualHost = vhost)
+
+        // The topology fake answers NotFound for a virtual host nobody declared (a real broker answers an empty list), which would empty a streams-only picker. Fixture only, no assertion changes.
+        init {
+            topology.declareVhost(vhost)
+        }
         val loader = ClientsQueueLoader(h.active, test.backgroundScope)
         val options: List<ClientsQueueChoice> get() = loader.options.value
 

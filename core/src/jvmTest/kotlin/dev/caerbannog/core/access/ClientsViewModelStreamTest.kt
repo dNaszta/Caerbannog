@@ -83,6 +83,8 @@ class ClientsViewModelStreamTest {
     @Test
     fun `a publisher whose connection is not yet reported is a settling row, a consumer without a lag too, never zero and never an error`() = runTest {
         val s = ClientsHarness(this)
+        // A broker with no connection at all is the Empty screen of M10-06 (not Loaded); the late consumer below has a connection, so the fixture has it.
+        s.access.addConnection("svc-billing", name = "10.0.5.14:38812 -> 10.0.0.5:5551")
         s.access.setStreamClients(
             vhost, stream,
             publishers = listOf(FakeStreamCatalog.publisher(reference = null, connectionName = "", user = null)),

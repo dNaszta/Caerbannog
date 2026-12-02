@@ -189,6 +189,18 @@ data class ClientsState(
                 is PublishersView.Unknown -> add(p.text)
             }
         }
+        stream?.let { t ->
+            add("${t.vhost} ${t.name}")
+            when (val c = t.clients) {
+                StreamClientsView.Loading -> Unit
+                is StreamClientsView.PluginMissing -> add(c.text)
+                is StreamClientsView.Rows -> {
+                    for (p in c.publishers) add("${p.reference} ${p.connection} ${p.user} ${p.published}")
+                    for (r in c.consumers) add("${r.name} ${r.connection} ${r.user} ${r.offset}")
+                }
+            }
+        }
+        for (m in mqtt) add(listOfNotNull(m.user, m.label, m.peer, m.protocol).joinToString(" "))
         add(consumersCutNotice); add(action); add(connectionBanner); add(refusalBanner); add(readErrorBanner); add(notEncrypted)
     }.filterNotNull().joinToString("\n")
 }

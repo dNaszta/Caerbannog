@@ -1,5 +1,9 @@
 package dev.caerbannog.core.access
 
+import dev.caerbannog.core.streams.StreamClientsTexts
+import dev.caerbannog.core.streams.groupDigits
+import dev.caerbannog.core.streams.isSettling
+
 /**
  * The pure mapping of the read lists to what the Clients tab shows (no coroutines, no gateway). Rules are in the brief and `ClientsPresenterTest`.
  * Every text it handles has already passed `SecretGuard` at the gateway boundary; the presenter only arranges and counts.
@@ -65,16 +69,51 @@ object ClientsPresenter {
     }
 
     /**
-     * M10-07 (STUB): the MQTT clients among [connections] (protocol starts with `MQTT`, case-insensitive), the user filter applied (case-insensitive substring of the user, blank keeps all),
-     * sorted by user then label (case-insensitive, then as written). Label: the client id, else the socket name.
+     * The MQTT clients among [connections] (protocol starts with `MQTT`, case-insensitive), the user filter applied (case-insensitive substring of the user, blank keeps all),
+     * sorted by user then label (case-insensitive, then as written). Label: the socket name of the broker (the client id joins it in the M10-07 widening commit).
      */
-    fun mqttClients(connections: List<ClientConnection>, userFilter: String): List<MqttClientView> = emptyList()
+    fun mqttClients(connections: List<ClientConnection>, userFilter: String): List<MqttClientView> =
+        connections
+            .filter { it.protocol?.startsWith("MQTT", ignoreCase = true) == true && matches(it.user, userFilter) }
+            .map { MqttClientView(user = it.user, label = it.name, peer = it.peer, protocol = it.protocol.orEmpty(), tls = it.tls) }
+            .sortedWith(compareBy<MqttClientView, String>(String.CASE_INSENSITIVE_ORDER) { it.user }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.label }.thenBy { it.user }.thenBy { it.label })
 
     /**
-     * M10-07 (STUB): the rows of a stream as display text. Rows keep the broker's order. The user filter (case-insensitive substring of the RAW user) applies to publishers and consumers;
-     * a SETTLED row without a user is dropped by a non-blank filter (it cannot match); a SETTLING row stays (its user is not known yet, it is shown as updating, no extra text). Settling rows use the shared `isSettling()` of the stream screen.
+     * The rows of a stream as display text. Rows keep the broker's order. The user filter (case-insensitive substring of the RAW user) applies to publishers and consumers;
+     * a SETTLED row without a user is dropped by a non-blank filter (it cannot match); a SETTLING row stays (its user is not known yet, it is shown as updating, no extra text).
+     * Settling rows use the shared `isSettling()` of the stream screen (one rule, not a copy): connection `unknown`, user and counter `updating`, never 0.
      */
-    fun streamRows(read: StreamClientsRead.Rows, userFilter: String): StreamClientsView.Rows = StreamClientsView.Rows(emptyList(), emptyList())
+    fun streamRows(read: StreamClientsRead.Rows, userFilter: String): StreamClientsView.Rows = StreamClientsView.Rows(
+        publishers = read.publishers.filter { it.isSettling() || matchesOptional(it.user, userFilter) }.map { row ->
+            val settling = row.isSettling()
+            StreamPublisherView(
+                reference = row.reference.takeUnless { it.isNullOrBlank() } ?: StreamClientsTexts.UNNAMED,
+                connection = if (settling) StreamClientsTexts.UNKNOWN else row.connectionName,
+                user = userText(row.user, settling),
+                published = if (settling) StreamClientsTexts.UPDATING else groupDigits(row.published),
+                settling = settling,
+                userMissing = !settling && row.user == null,
+            )
+        },
+        consumers = read.consumers.filter { it.isSettling() || matchesOptional(it.user, userFilter) }.map { row ->
+            val settling = row.isSettling()
+            StreamConsumerView(
+                name = row.name.takeUnless { it.isNullOrBlank() } ?: StreamClientsTexts.UNNAMED,
+                connection = if (settling) StreamClientsTexts.UNKNOWN else row.connectionName,
+                user = userText(row.user, settling),
+                offset = if (settling) StreamClientsTexts.UPDATING else row.offset.toString(),
+                settling = settling,
+                userMissing = !settling && row.user == null,
+            )
+        },
+    )
+
+    private fun userText(user: String?, settling: Boolean): String = when {
+        settling -> StreamClientsTexts.UPDATING
+        else -> user ?: StreamClientsTexts.NO_USER
+    }
+
+    private fun matchesOptional(user: String?, filter: String): Boolean = filter.isBlank() || (user != null && matches(user, filter))
 
     private fun row(connection: ClientConnection, opened: String?): ConnectionRowView = ConnectionRowView(
         connection = connection,
