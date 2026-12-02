@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import dev.caerbannog.core.access.ClientsState
@@ -305,6 +306,27 @@ class ClientsStreamUiTest {
                 assertEquals(0, countWithPrefix("clientsMqttRow:"))
             }
         }
+    }
+
+    @Test
+    fun `at 900 dp and font scale 1_5 the MQTT headers stay on one line`() = runDesktopComposeUiTest(900, 1800) {
+        show(ClientsFixtures.usersWithMqtt, fontScale = 1.5f)
+        val headers = onAllNodes(hasAnyAncestor(hasTestTag("clientsMqtt")), useUnmergedTree = true).fetchSemanticsNodes().filter { it.ownText() in HEADERS + "TLS" }
+        assertTrue(headers.size >= 4, "the MQTT headers are drawn: ${headers.map { it.ownText() }}")
+        for (h in headers) {
+            val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            h.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+            val r = results.firstOrNull() ?: throw AssertionError("header \"${h.ownText()}\" gives no text layout")
+            assertEquals(1, r.lineCount, "MQTT header \"${h.ownText()}\" breaks inside a word")
+        }
+    }
+
+    @Test
+    fun `with thousands of users the MQTT section is the last item and is reached by scrolling the list`() = runDesktopComposeUiTest(1280, 900) {
+        show(ClientsFixtures.many.copy(mqtt = ClientsFixtures.usersWithMqtt.mqtt))
+        onNodeWithTag("clientsUserList", useUnmergedTree = true).performScrollToNode(hasTestTag("clientsMqtt"))
+        waitForIdle()
+        present("clientsMqtt", "clientsMqttRow:0")
     }
 
     // ---------------------------------------------------------------- the empty frame, texts, safety
