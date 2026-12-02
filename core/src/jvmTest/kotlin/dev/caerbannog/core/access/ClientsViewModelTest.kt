@@ -667,6 +667,7 @@ class ClientsViewModelTest {
         s.access.addConnection("held-user-${HostileValues.HELD_JWT_PART}")
         s.open()
         s.vm.toggleUser("svc-orders")
+        s.settle()
         s.vm.openConnection(s.requireGroup("svc-orders").rows.single().connection.name)
         s.settle()
         assertFalse(s.shown().contains(HostileValues.HELD_JWT_PART.take(7)), "a window of the held secret is on the tab: ${s.shown()}")

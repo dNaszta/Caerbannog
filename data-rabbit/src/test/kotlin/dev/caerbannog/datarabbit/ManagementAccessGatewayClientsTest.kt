@@ -375,6 +375,24 @@ class ManagementAccessGatewayClientsTest {
     }
 
     @Test
+    fun `a queue or exchange name made only of dots can never form a dot segment of the path`() {
+        val rig = Rig()
+        withGateway({ path -> if (path.startsWith("/api/queues/")) ok(queueWith("..", "x")) else ok(exchangeOf("u")) }, rig) { it.queuePublishers("..", ".") }
+        val paths = rig.seen.map { it.path }
+        assertEquals("/api/queues/%2E%2E/%2E", paths.first())
+        assertTrue(paths.none { p -> p.split("/").any { it == "." || it == ".." } }, "a dot segment reached the URL: $paths")
+        assertTrue(paths.contains("/api/exchanges/%2E%2E/%2E%2E"), paths.toString())
+    }
+
+    @Test
+    fun `an incoming that is malformed is Unexpected and never an exception, whatever else the answer holds`() {
+        for (queue in listOf("""{"incoming":[1]}""", """{"incoming":[{"exchange":"x"}]}""", """{"incoming":[{"exchange":{"vhost":"/"}}]}""", "[]", "oops password=hunter2")) {
+            val result = withGateway({ ok(queue) }) { it.queuePublishers("/", "q") }
+            assertEquals(AccessResult.Unexpected("The answer was not understood."), result, queue)
+        }
+    }
+
+    @Test
     fun `the virtual host and the names are one encoded path segment each, a name with a slash or a space cannot add a segment`() {
         val rig = Rig()
         withGateway({ ok(queueA) }, rig) { it.queuePublishers("my vhost/1", "a/b c") }
