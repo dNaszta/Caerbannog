@@ -63,6 +63,7 @@ import dev.caerbannog.core.access.QueueView
 import dev.caerbannog.core.access.SecretGuard
 import dev.caerbannog.core.access.UserGroupView
 import dev.caerbannog.ui.components.CenteredMessage
+import dev.caerbannog.ui.components.Note
 import dev.caerbannog.ui.components.SearchField
 import dev.caerbannog.ui.connections.AppIcon
 import dev.caerbannog.ui.connections.ConnectionIcon
@@ -455,15 +456,6 @@ private fun PublisherRow(row: PublisherRowView, index: Int) {
             }
         }
         HorizontalDivider()
-    }
-}
-
-/** An icon and one text that wraps beside it (the `weight` keeps the text inside the row at a narrow width or a big font). */
-@Composable
-private fun Note(icon: AppIcon, text: String, tag: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-        ConnectionIcon(icon, SmallIconSize, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).testTag(tag))
     }
 }
 
