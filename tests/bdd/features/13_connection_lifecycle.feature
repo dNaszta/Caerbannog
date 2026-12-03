@@ -279,7 +279,8 @@ Feature: Connect and disconnect
     And the popup says "The token may have expired or be wrong."
     And the chip and the popup do not say "Token expired"
 
-  @M10 @fake-broker @m10-10
+  # D-A open (brief M10-10): feature 13 l.59 says "Credentials were refused" for a refused password; this scenario says "Sign-in refused".
+  @M10 @fake-broker @m10-10 @needs-decision
   Scenario: A refused password does not say Token expired
     Given the connection "uat-eu" holds a password and the broker refuses it
     Then the chip says "Sign-in refused"
