@@ -1062,6 +1062,8 @@ class McpServer(
                             })
                         }
                     }
+                    // M10-07c: rows come guarded from the catalog; this is how many values it replaced by "hidden".
+                    put("hiddenValues", clients.sumOf { it.hiddenValues })
                 }
                 McpCallToolResult(content = listOf(McpContent(text = json.encodeToString(jsonResult))))
             }

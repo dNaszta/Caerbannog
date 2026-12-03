@@ -136,7 +136,7 @@ data class TopologyState(
     val exchanges: List<ExchangeRowView> = emptyList(),
     val bindings: List<BindingRowView> = emptyList(),
     val mqttClients: List<MqttClientRowView> = emptyList(),
-    /** M10-07c: `ClientsTexts.hidden(n)` where n is the sum of `hiddenValues` over the loaded MQTT rows; null when n is 0. Tag `mqttHiddenNotice`, above the table. COMPILE-ONLY STUB: never set yet. */
+    /** M10-07c: `ClientsTexts.hidden(n)` where n is the sum of `hiddenValues` over the loaded MQTT rows; null when n is 0. Tag `mqttHiddenNotice`, above the table. */
     val mqttHiddenNotice: String? = null,
     val showDefaultExchange: Boolean = false,
     val bindingsView: BindingsViewMode = BindingsViewMode.Table,

@@ -1,5 +1,6 @@
 package dev.caerbannog.core.topology
 
+import dev.caerbannog.core.access.ClientsTexts
 import dev.caerbannog.core.connections.ActiveConnection
 import dev.caerbannog.core.connections.ConnectionFailureReason
 import dev.caerbannog.core.connections.LinkState
@@ -493,6 +494,7 @@ class TopologyViewModel(
             subscriptionCount = row.subscriptions.size,
             subscriptions = row.subscriptions,
             connected = row.connected,
+            rowKey = row.rowKey,
         )
     }
 
@@ -607,6 +609,8 @@ class TopologyViewModel(
             exchanges = shownExchanges,
             bindings = shownBindings,
             mqttClients = shownMqtt,
+            // Over everything that was read, not the page or the search (same as the Clients tab).
+            mqttHiddenNotice = mqttClients.orEmpty().sumOf { it.hiddenValues }.takeIf { it > 0 }?.let(ClientsTexts::hidden),
             showDefaultExchange = showDefaultExchange,
             bindingsView = bindingsView,
             graph = computedGraph,

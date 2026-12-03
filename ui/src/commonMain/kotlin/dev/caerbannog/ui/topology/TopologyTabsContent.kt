@@ -208,7 +208,11 @@ private fun bindingRow(index: Int, binding: BindingRowView) = TableRowSpec(
 
 @Composable
 private fun MqttClientsTable(state: TopologyState, loading: Boolean) {
-    TopologyTable("mqttClientsTable", MqttColumns, if (loading) null else state.mqttClients.map(::mqttRow), state.stale)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // The same approved sentence as the Clients tab; the value is never named.
+        state.mqttHiddenNotice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("mqttHiddenNotice")) }
+        TopologyTable("mqttClientsTable", MqttColumns, if (loading) null else state.mqttClients.map(::mqttRow), state.stale)
+    }
 }
 
 private fun mqttRow(client: MqttClientRowView): TableRowSpec {
@@ -218,8 +222,8 @@ private fun mqttRow(client: MqttClientRowView): TableRowSpec {
         client.subscriptions.joinToString { "${it.topic} (QoS ${it.qos})" }
     }
     return TableRowSpec(
-        rowTag = "mqttRow:${client.clientId}",
-        cellKey = client.clientId,
+        rowTag = "mqttRow:${client.rowKey}",
+        cellKey = client.rowKey,
         cells = listOf(
             client.clientId,
             client.username,
@@ -231,7 +235,7 @@ private fun mqttRow(client: MqttClientRowView): TableRowSpec {
         ),
         decorations = mapOf(
             "ClientId" to CellDecoration(leading = true) {
-                MqttStatusPill(client.connected, client.clientId)
+                MqttStatusPill(client.connected, client.rowKey)
             },
         ),
     )

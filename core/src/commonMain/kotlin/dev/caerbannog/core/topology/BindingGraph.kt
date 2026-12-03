@@ -128,7 +128,7 @@ fun buildBindingGraph(
     if (activeMqttClients.isNotEmpty()) {
         bindingCounts["e:amq.topic"] = (bindingCounts["e:amq.topic"] ?: 0) + mqttSubscriptionCount
         activeMqttClients.forEach { client ->
-            bindingCounts["m:${client.clientId}"] = client.subscriptions.size
+            bindingCounts["m:${client.rowKey}"] = client.subscriptions.size
         }
     }
 
@@ -174,7 +174,7 @@ fun buildBindingGraph(
     }
 
     activeMqttClients.forEach { client ->
-        val id = "m:${client.clientId}"
+        val id = "m:${client.rowKey}"
         val detail = if (client.connected) {
             "(mqtt · ${client.subscriptions.size} sub)"
         } else {
@@ -328,7 +328,7 @@ fun buildBindingGraph(
             if (fromNode != null) {
                 var mqttEdgeIdx = initialEdges.size
                 activeMqttClients.forEach { client ->
-                    val toNode = nodeMapById["m:${client.clientId}"]
+                    val toNode = nodeMapById["m:${client.rowKey}"]
                     if (toNode != null) {
                         val fromX = fromNode.x + NODE_WIDTH
                         val fromY = fromNode.y + NODE_HEIGHT / 2f
@@ -340,7 +340,7 @@ fun buildBindingGraph(
                                     edge = GraphEdge(
                                         id = "edge-mqtt-${mqttEdgeIdx++}",
                                         sourceId = "e:amq.topic",
-                                        targetId = "m:${client.clientId}",
+                                        targetId = "m:${client.rowKey}",
                                         routingKey = "${sub.topic} (QoS ${sub.qos})",
                                         arguments = "{}",
                                     ),
