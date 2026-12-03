@@ -27,6 +27,14 @@ object AccessTexts {
     /** The mapped reason after a failed read, as the screen shows it ("The user could not be read. Broker text: HTTP 500"). */
     fun brokerText(reason: String): String = "Broker text: $reason"
 
+    /**
+     * M10-10 (COMPILE-ONLY STUB, test developer): the text an Access tab draws for a connection banner of the state, one pure function (the Compose screen calls it).
+     * TO BUILD: [CONNECTION_LOST] gives "<banner>. The data below is the last that was read."; the token-expired sentence
+     * ("The broker closed the connection because the token expired.") gives itself plus " The last data below is dimmed. Get a new token and update the password in the
+     * connection settings, then Retry."; any other text is returned unchanged; a full stop is never added to a text that already ends in one.
+     */
+    fun accessConnectionBannerLine(banner: String): String = banner
+
     /** The one-line notice shown on Connections when the held connection becomes 3.x while Access is open (AQ6). Appears nowhere else. */
     const val NEEDS_4X: String = "The Access view needs a 4.x broker."
 }

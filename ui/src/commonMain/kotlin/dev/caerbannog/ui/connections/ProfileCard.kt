@@ -40,6 +40,8 @@ internal fun SavedProfilesList(
     onSelect: (String) -> Unit,
     connectedName: String?,
     modifier: Modifier = Modifier,
+    /** M10-10 (COMPILE-ONLY STUB, test developer): the link state of each profile (`ActiveConnection.stateOf(name)`); a profile without an entry counts as Disconnected. TO BUILD: ProfileCard draws `connectionPanelLine(link)` (tag `panelLine:<name>`, error colour) in place of "Editing" / "Not connected" when it is non-null. */
+    links: Map<String, dev.caerbannog.core.connections.LinkState> = emptyMap(),
 ) {
     Column(modifier = modifier) {
         Text("Saved profiles", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))

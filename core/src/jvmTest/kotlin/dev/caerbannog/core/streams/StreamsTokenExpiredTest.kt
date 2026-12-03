@@ -15,7 +15,9 @@ import kotlin.test.assertTrue
  * and "The stream refresh and the Access tabs stop refreshing while the token is expired".
  */
 class StreamsTokenExpiredTest {
-    private val closedSentence = "The broker closed the connection because the token expired."
+    // Main.dc.html frame 5, architect ruling 2 (2026-12-03): exactly this text on the stream list, stream clients and Topology.
+    private val frame5 = "Token expired. The broker closed the connection because the token expired. The data below is the last that was read. " +
+        "Get a new token and update the password in the connection settings, then Retry."
 
     @Test
     fun `the stream list keeps its rows stale with the Token expired banner, offers Retry, stops its timer and never reconnects`() = runTest {
@@ -30,9 +32,7 @@ class StreamsTokenExpiredTest {
         assertEquals(LinkState.Failed("uat-eu", "Token expired"), s.h.active.state.value)
         assertEquals(rows, s.state.rows, "the last rows stay")
         assertTrue(s.state.stale, "stale for the new reason too")
-        val banner = s.state.banner.orEmpty()
-        assertTrue(banner.startsWith("Token expired"), "banner should start with 'Token expired' but was: $banner")
-        assertTrue(banner.contains(closedSentence), "banner should say why but was: $banner")
+        assertEquals(frame5, s.state.banner)
         assertEquals("Retry", s.state.action)
         assertEquals(emptyList(), s.h.gateway.heldNow, "the dead connection was released")
 
@@ -87,8 +87,7 @@ class StreamsTokenExpiredTest {
         assertEquals(LinkState.Failed("uat-eu", "Token expired"), s.h.active.state.value)
         assertEquals(rows, s.state.consumers, "the rows stay")
         assertTrue(s.state.stale)
-        val banner = s.state.banner.orEmpty()
-        assertTrue(banner.startsWith("Token expired") && banner.contains(closedSentence), "banner was: $banner")
+        assertEquals(frame5, s.state.banner)
         val calls = s.allCalls()
         s.pass(600)
         assertEquals(calls, s.allCalls(), "no call while the token is expired")

@@ -23,10 +23,10 @@ class TopologyTokenExpiredTest {
         assertEquals(LinkState.Failed("uat-eu", "Token expired"), s.h.active.state.value)
         assertEquals(rows, s.state.queues, "the last rows stay")
         assertTrue(s.state.stale)
-        val banner = s.state.connectionBanner.orEmpty()
-        assertTrue(
-            banner.startsWith("Token expired") && banner.contains("The broker closed the connection because the token expired."),
-            "banner was: $banner",
+        assertEquals(
+            "Token expired. The broker closed the connection because the token expired. The data below is the last that was read. " +
+                "Get a new token and update the password in the connection settings, then Retry.",
+            s.state.connectionBanner,
         )
         assertEquals("Retry", s.state.action)
         assertIs<TopologyScreen.Ready>(s.state.screen)
