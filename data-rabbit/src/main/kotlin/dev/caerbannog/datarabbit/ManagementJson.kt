@@ -452,6 +452,8 @@ internal object ManagementJson {
                 val bindingObjects = (bindingsRoot as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
                 for (b in bindingObjects) {
                     if (vhost != null && b.string("vhost") != null && b.string("vhost") != vhost) continue
+                    // The default exchange (source "") binds every queue under its own name; that is no subscription. Not filtered by exchange name: the MQTT exchange is configurable.
+                    if (b.string("source").isNullOrEmpty() && b.containsKey("source")) continue
                     val dest = b.string("destination").orEmpty()
                     if (!dest.startsWith("mqtt-subscription-")) continue
                     val match = MQTT_SUBSCRIPTION_REGEX.matchEntire(dest)
