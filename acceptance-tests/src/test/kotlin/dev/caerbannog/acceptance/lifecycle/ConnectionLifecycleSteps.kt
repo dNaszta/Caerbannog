@@ -868,6 +868,7 @@ class ConnectionLifecycleSteps {
     @Given("I saved a new password for {string}")
     fun iSavedANewPasswordFor(name: String) {
         secretStore.store(name, newToken)
+        gateway.tokenRenewed(name) // the broker accepts the new token
     }
 
     @When("I press Retry")

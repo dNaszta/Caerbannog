@@ -255,6 +255,13 @@ class FakeConnectionGateway(
     }
 
     /** M10-05: the held password of the connections opened for [profileName] from now on, as the real holder keeps it for the guard (`heldSecret()`); a test value only. */
+    /** M10-10: the user pasted a new token for [profileName]: the broker accepts the connections opened from now on (clears what [expireToken] set). */
+    fun tokenRenewed(profileName: String) {
+        catalogOf(profileName).tokenExpired = false
+        topologyOf(profileName).tokenExpired = false
+        accessOf(profileName).tokenExpired = false
+    }
+
     fun setHeldSecret(profileName: String, secret: String) { heldSecrets[profileName] = secret }
 
     /** The broker answers 401 "Not management user" for the user of [profileName]: Connect still succeeds, visibility is NONE. */
@@ -300,10 +307,6 @@ class FakeConnectionGateway(
         }
         logins.incrementAndGet()
         overviews.incrementAndGet()
-        // M10-10: a connection opened now was signed in with what the keychain holds now, so a closure of the previous connection for an expired token does not carry over.
-        catalogOf(name).tokenExpired = false
-        topologyOf(name).tokenExpired = false
-        accessOf(name).tokenExpired = false
         val threeX = version != null && dev.caerbannog.core.connections.isMigrationSourceOnly(version)
         val held = Held(
             profileName = name,
