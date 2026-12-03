@@ -47,6 +47,8 @@ data class PublishMqttRequest(
 data class MqttSubscription(
     val topic: String,
     val qos: Int = 0,
+    /** M10-07c: true when [topic] was replaced by "hidden" (by the parser from the raw routing key, or by `MqttClientGuard`). The raw value is never stored. */
+    val hidden: Boolean = false,
 )
 
 /** One MQTT client connection or retained session in RabbitMQ. */
@@ -63,6 +65,13 @@ data class MqttClientRow(
     val cleanSession: Boolean? = null,
     val subscriptions: List<MqttSubscription> = emptyList(),
     val connected: Boolean = true,
+    /** M10-07c: how many values of this row [MqttClientGuard] replaced by "hidden" (client id, connection name, user, subscription topics). 0 for a row nothing was hidden in. */
+    val hiddenValues: Int = 0,
+    /**
+     * M10-07c: an identity that is unique per row and holds no client text. The client id for an ordinary row (tags such as `mqttRow:sensor-01` do not change); `hidden-1`, `hidden-2`, ...
+     * for a row whose id was hidden, so two hidden ids never share a list key, a test tag or a graph node id.
+     */
+    val rowKey: String = clientId,
 )
 
 /**
