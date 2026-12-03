@@ -206,7 +206,7 @@ Optional: a profile has an `mqttPort` (null means no MQTT; the form validates it
 - **Publish MQTT dialog:** topic (no wildcards), QoS 0, 1 or 2, retain, payload and headers. The payload opens with an editable sample message, not a placeholder. Headers are MQTT 5 user properties (key and value rows, rows without a key are ignored, keys may repeat). The warning banner names the broker.
 - **Engine:** `RabbitMqMqttPublisher` connects with the Eclipse Paho MQTT 5 client (RabbitMQ 4 and later), publishes once and disconnects; plain or TLS follows the profile. A broker refusal (not authorized, bad credentials) is a Refused outcome, an unreachable broker or timeout a Failed one.
 - **From a stream:** messages sent to a topic that an `amq.topic` binding routes into a stream appear in that stream. The stream screen suggests the topic of an inbound route and opens the dialog with it. Verified live in `RealBrokerM5GateTest` and `RealBrokerMqttHeadersTest` (headers arrive on the stream message).
-- **MCP:** `caerbannog_list_mqtt_clients` and `caerbannog_publish_mqtt` (with an optional `headers` object of string values).
+- **MCP:** `caerbannog_list_mqtt_clients` and `caerbannog_publish_mqtt` (with an optional `headers` object of string values). `caerbannog_list_mqtt_clients` passes its client data through the guard (M10-07c) and returns `hiddenValues`, the count of values replaced by "hidden".
 
 ## Queue message inspection (M7-08)
 
