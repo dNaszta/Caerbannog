@@ -241,4 +241,17 @@ class ManagementMqttCatalogGuardTest {
         assertEquals(listOf("GET $connectionsPath", "GET $bindingsPath"), seen)
         assertFalse(rows.toString().contains("eyJ"), rows.toString())
     }
+
+    // --- step 4 exploratory: two different secret topics of one client with the same qos must stay two values (the parser dedupes equal subscriptions) ---
+
+    @Test
+    fun `two different secret topics of one client and one qos are counted as two values`() {
+        val (rows, _) = list(
+            listOf(connection("sensor-01")),
+            listOf(binding("sensor-01", "a.token=one"), binding("sensor-01", "b.token=two"), binding("sensor-01", "ok.t")),
+        )
+        val row = rows.single()
+        assertEquals(3, row.subscriptions.size, "three bindings are three subscriptions: ${row.subscriptions}")
+        assertEquals(2, row.hiddenValues, "two topics were hidden")
+    }
 }
