@@ -67,6 +67,19 @@ class TopologyMqttGuardUiTest {
     }
 
     @Test
+    fun `the notice is drawn as the shared Note with its icon and the same text`() = runDesktopComposeUiTest(1280, 800) {
+        screen(mqttState(twoHidden()).copy(mqttHiddenNotice = ClientsTexts.hidden(2)))
+        onAllNodesWithTag("mqttHiddenNoticeIcon", useUnmergedTree = true).assertCountEquals(1)
+        onNodeWithTag("mqttHiddenNotice", useUnmergedTree = true).assertTextEquals(ClientsTexts.hidden(2))
+    }
+
+    @Test
+    fun `no notice icon without a count`() = runDesktopComposeUiTest(1280, 800) {
+        screen(mqttState(listOf(view("sensor-01", "sensor-01", "sensors/c"))))
+        onAllNodesWithTag("mqttHiddenNoticeIcon", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
     fun `the notice line does not show on the other tabs`() = runDesktopComposeUiTest(1280, 800) {
         screen(queuesState().copy(mqttHiddenNotice = ClientsTexts.hidden(1)))
         onAllNodesWithTag("mqttHiddenNotice", useUnmergedTree = true).assertCountEquals(0)

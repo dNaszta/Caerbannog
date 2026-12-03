@@ -1,6 +1,6 @@
 # MQTT tab hidden-values notice drawn as the shared Note
 
-Milestone: M10    Depends on: M10-07c merged (main 58f4c908)    Size: S    Status: BRIEFED 2026-12-03 (architect), ready for step 2 (test developer)    Branch: `M10-07c-b-mqtt-notice-as-note`
+Milestone: M10    Depends on: M10-07c merged (main 58f4c908)    Size: S    Status: BRIEFED 2026-12-03 (architect); step 2 (tests first) done 2026-12-03: 2 tests added to `TopologyMqttGuardUiTest`, the icon-present one red (tag `mqttHiddenNoticeIcon` missing), ready for step 3 (senior developer)    Branch: `M10-07c-b-mqtt-notice-as-note`
 
 ## Goal
 On the Topology MQTT tab the "hidden values" notice is drawn with the same icon-and-text `Note` as the Clients tab (`AppIcon.VisibilityOff` plus the wrapping text); tag `mqttHiddenNotice`, the text `ClientsTexts.hidden(n)` and the rule "shown only when `TopologyState.mqttHiddenNotice` is set (n above 0)" do not change.
