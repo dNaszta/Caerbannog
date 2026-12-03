@@ -148,6 +148,21 @@ class ManagementJsonMqttTest {
     }
 
     @Test
+    fun `ignores the implicit default-exchange binding of a subscription queue`() {
+        // Shape captured live on RabbitMQ 4.4.1 (M10-09, G7): next to the amq.topic binding each
+        // subscription queue has a default-exchange binding (source "", routing key = queue name).
+        val live = """
+            [
+              {"source": "", "vhost": "/", "destination": "mqtt-subscription-sensor-device-01qos1", "destination_type": "queue", "routing_key": "mqtt-subscription-sensor-device-01qos1", "arguments": {}},
+              {"source": "amq.topic", "vhost": "/", "destination": "mqtt-subscription-sensor-device-01qos1", "destination_type": "queue", "routing_key": "telemetry.temperature", "arguments": {}}
+            ]
+        """.trimIndent()
+        val result = ManagementJson.parseMqttClients(connectionsJson, live, vhost = "/")
+        val sensor = (result as CatalogResult.Success).value.single { it.clientId == "sensor-device-01" }
+        assertEquals(listOf(MqttSubscription("telemetry/temperature", qos = 1)), sensor.subscriptions)
+    }
+
+    @Test
     fun `returns Unexpected for malformed connections JSON`() {
         val result = ManagementJson.parseMqttClients("not-json", bindingsJson)
         assertEquals(CatalogResult.Unexpected, result)

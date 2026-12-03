@@ -29,8 +29,8 @@ import java.util.Collections
  * M10-05 step 2 (test developer), no network: `plugins()` of the access gateway (`GET /api/nodes`) on the answers CAPTURED by the spike M10-00 S-C (fixtures `s-c-nodes-A`,
  * 98 keys, the plugin listed; `s-c-nodes-D-as-t-admin`, 6 keys, the answer a node gives right after its start). The strict parse rule of the brief: Loaded only when EVERY node lists
  * `rabbitmq_auth_backend_oauth2`; a node without the key `enabled_plugins` is never read as "not loaded"; a 401 is NotAuthorised and never a sign-in refusal.
- * Hand-written, and said so where it is used: the NotLoaded and multi-node bodies (the captured answer edited), and the error bodies. There is no captured monitoring-tag answer:
- * the gateway does not know the user's tags, so the admin capture stands for both. Red until `ManagementAccessGateway.plugins()` is built (today a stub that answers Unreachable).
+ * Hand-written, and said so where it is used: the NotLoaded and multi-node bodies (the captured answer edited), and the error bodies. The monitoring-tag answer was captured by M10-09 (G1, `s-c-nodes-monitoring-internal`:
+ * the same 98 keys and the plugin listed, as for the administrator). Red until `ManagementAccessGateway.plugins()` is built (today a stub that answers Unreachable).
  */
 class ManagementAccessGatewayNodesTest {
     private companion object {
@@ -89,6 +89,11 @@ class ManagementAccessGatewayNodesTest {
     @Test
     fun `the captured answer that lists the plugin is Loaded`() {
         assertEquals(AccessResult.Loaded(OAuthPlugin.Loaded), plugins(fixture("s-c-nodes-A")))
+    }
+
+    @Test
+    fun `the captured answer of a monitoring user (M10-09 G1, same 98 keys as the administrator's) is Loaded`() {
+        assertEquals(AccessResult.Loaded(OAuthPlugin.Loaded), plugins(fixture("s-c-nodes-monitoring-internal")))
     }
 
     @Test
