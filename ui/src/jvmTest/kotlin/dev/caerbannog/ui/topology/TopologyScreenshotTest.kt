@@ -144,4 +144,15 @@ class TopologyScreenshotTest {
         )
         shot(graphState, "topology-12-bindings-graph.png")
     }
+
+    /** M10-07c: the MQTT tab with two hidden client ids, a hidden topic and the notice line (`topology-13-mqtt-hidden.png`). */
+    @Test
+    fun `screenshot - MQTT tab with hidden values and the notice`() = runDesktopComposeUiTest(1280, 880) {
+        fun row(id: String, key: String, topic: String, connected: Boolean = true) = dev.caerbannog.core.topology.MqttClientRowView(
+            clientId = id, connectionName = "10.0.0.1:50000", username = "svc-iot", peerAddress = "10.0.0.1:50000", protocol = "MQTT 5-0", connectedDuration = "5m", ssl = true,
+            cleanSession = "Yes", subscriptionCount = 1, subscriptions = listOf(dev.caerbannog.core.mqtt.MqttSubscription(topic, 1)), connected = connected, rowKey = key,
+        )
+        val rows = listOf(row("hidden", "hidden-1", "sensors/a"), row("hidden", "hidden-2", "hidden", connected = false), row("sensor-01", "sensor-01", "sensors/temp"))
+        shot(mqttState(rows).copy(mqttHiddenNotice = dev.caerbannog.core.access.ClientsTexts.hidden(3)), "topology-13-mqtt-hidden.png")
+    }
 }
