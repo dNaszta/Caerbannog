@@ -30,6 +30,17 @@ Measured facts that shape this (S-Q, `docs/tasks/M10-00-spike-results.md`, spec 
 4. **A `hidden-N` row key that an ordinary client id already uses is skipped** (the guard takes the next free N): added to decision 6.
 5. **Feature 26 asserts `hiddenValues == 1` for the tool: confirmed** (one hidden client id, no topic hidden in that scenario).
 
+## Ruling after step 2 round 2 (architect, 2026-12-03, HEAD 7bd69409)
+
+**The parser always shape-scans; `heldSecret` only adds the held-password windows.** The coordinator is right and the round-1 wording ("default keeps the output unchanged") is withdrawn: `SecretGuard.redact(text, null)` still scans the shapes, and a JWT topic must be hidden when no password is available (for example the holder is closed, or a parser call without a password). RULE for `parseMqttClients(..., heldSecret: String? = null)`: the raw routing key, its `%2E`-decoded form and the translated topic ALWAYS pass `SecretGuard.redact(form, heldSecret)`; a null `heldSecret` means no held-password check, nothing else. The unchanged-output promise is restated as "ordinary rows unchanged": an ordinary key, topic, client id and every existing `ManagementJsonMqttTest` expectation give the same result (checked: that file holds no secret-shaped topic, so it stays unchanged). S-Q2 (measured: the broker shows the raw JWT key with its shape, `%2E` is not seen) confirms that the raw scan is what matters; the `%2E` form stays as a harmless safety net.
+
+Test changes for the test developer, in `ManagementJsonMqttGuardTest`:
+1. Replace `without a held secret the output is what it was, an ordinary key and a JWT key alike`: with `null`, `telemetry.temperature` gives `telemetry/temperature` (not hidden, `hidden = false`), equal to the result with a secret; a JWT key (`jwt`) gives `MqttSubscription("hidden", 1, hidden = true)`, NOT the translated text; remove the message "the parser alone does not guess".
+2. In `with a held secret ...` keep as is, and add the same four keys (`jwt`, encoded, `a.$jwt.b`, `x.token=abc`) with `null`: all hidden. The held-password window case (a key holding 7 or more characters of the password) is hidden with a secret and NOT hidden with null (that is the only difference a held secret makes).
+3. `ManagementMqttCatalogTest`: one case where the catalog's `heldSecret` lambda returns null and a JWT topic is still hidden, with `hiddenValues` counted.
+4. Core `MqttClientGuard` tests: unchanged (it already scans with the secret it is given; add one with a null secret and a JWT-shaped client id: hidden).
+No other pinned test changes.
+
 ## Scope
 In: the guard step and the `heldSecret` lambda in `ManagementMqttCatalog` and its wiring; `MqttClientRow.hiddenValues` and `rowKey`; `rowKey` in `mqttRow`, `mqttStatusPill` and `BindingGraph` MQTT nodes; `hiddenValues` in the tool output; the tab's notice line above the table (owner, Q-07c-1 (a), 2026-12-03: `ClientsTexts.hidden(count)`, only when the count is above 0); scenarios; tests with hostile ids, topics and users.
 Out: subscriptions as a new field, any new field in the tool, any new endpoint, any change to what is read (still GET /api/connections and /api/bindings/{vhost}), the Clients tab and `caerbannog_list_clients` (done in M10-07, M10-08), the MQTT publisher and `caerbannog_publish_mqtt` (a publish topic the user typed is not broker data), the stream-side MQTT binding routes of the Streams screen (`StreamInboundRoute`: routing keys of bindings, same trust as exchange names, out of scope; record as an idea if the owner wants it).
