@@ -77,6 +77,9 @@ class FakeAccessGateway : AccessGateway {
     /** The broker does not answer at all: every call is [AccessResult.Unreachable]. */
     @Volatile var unreachable: Boolean = false
 
+    /** M10-10: the broker closed the connection with `credential expired` (code 320): every call is [AccessResult.TokenExpired]. */
+    @Volatile var tokenExpired: Boolean = false
+
     /** When set, `whoami` answers this instead of the user (for example `Unexpected("HTTP 500")`). */
     @Volatile var whoamiFailure: AccessResult<WhoAmI>? = null
 
@@ -434,6 +437,7 @@ class FakeAccessGateway : AccessGateway {
     private fun common(): AccessResult<Nothing>? = when {
         notOffered -> AccessResult.NotOffered
         unreachable -> AccessResult.Unreachable
+        tokenExpired -> AccessResult.TokenExpired
         !hasManagementTag -> AccessResult.NoManagementTag
         refusesSignIn -> AccessResult.NotAuthorised
         else -> null

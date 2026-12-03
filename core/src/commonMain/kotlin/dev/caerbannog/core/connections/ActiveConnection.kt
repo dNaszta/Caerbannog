@@ -204,6 +204,15 @@ class ActiveConnection(
         old.closeQuietly()
     }
 
+    /**
+     * M10-10 (COMPILE-ONLY STUB, test developer): the mirror of [connectionLost] for a live connection the broker closed because its token
+     * expired. TO BUILD: if [source] is still current, the link becomes Failed(name, [ConnectionFailureReason.TOKEN_EXPIRED]), the held connection is
+     * closed once (`supersede` + `closeQuietly`), `heldSecret()` is null and the source is null; otherwise nothing. No permission check, no reconnect,
+     * the stored password is neither read, changed nor deleted. Call it from your own coroutine, never from an observer of [state].
+     */
+    fun tokenExpired(source: StreamSource) {
+    }
+
     private fun finishIfCurrent(mine: Long, next: LinkState) {
         locked { if (generation == mine) _state.value = next }
     }

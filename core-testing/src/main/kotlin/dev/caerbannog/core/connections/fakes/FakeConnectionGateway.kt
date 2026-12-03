@@ -243,6 +243,17 @@ class FakeConnectionGateway(
     fun accessOf(profileName: String): dev.caerbannog.core.access.fakes.FakeAccessGateway =
         accessGateways.getOrPut(profileName) { dev.caerbannog.core.access.fakes.FakeAccessGateway() }
 
+    /**
+     * M10-10: the broker closes the live connection of [profileName] because its token expired (`credential expired`, code 320): from now on
+     * every call of its stream catalog, topology catalog and access gateway answers the typed TokenExpired result. Nothing else changes (the
+     * connection stays open on the fake's side until the app closes it, like a broker that has just sent the close).
+     */
+    fun expireToken(profileName: String) {
+        catalogOf(profileName).tokenExpired = true
+        topologyOf(profileName).tokenExpired = true
+        accessOf(profileName).tokenExpired = true
+    }
+
     /** M10-05: the held password of the connections opened for [profileName] from now on, as the real holder keeps it for the guard (`heldSecret()`); a test value only. */
     fun setHeldSecret(profileName: String, secret: String) { heldSecrets[profileName] = secret }
 

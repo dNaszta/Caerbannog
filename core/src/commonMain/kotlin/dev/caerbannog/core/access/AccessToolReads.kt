@@ -487,5 +487,5 @@ internal fun AccessResult<*>.asToolState(): AccessToolResult<Nothing> = when (th
     AccessResult.NotOffered -> AccessToolResult.NotOffered
     AccessResult.NoManagementTag -> AccessToolResult.NoManagementTag
     AccessResult.NotAuthorised -> AccessToolResult.Refused
-    is AccessResult.Loaded, AccessResult.Unreachable, AccessResult.NotFound, is AccessResult.Unexpected -> AccessToolResult.Unreadable
+    is AccessResult.Loaded, AccessResult.Unreachable, AccessResult.TokenExpired, AccessResult.NotFound, is AccessResult.Unexpected -> AccessToolResult.Unreadable
 }

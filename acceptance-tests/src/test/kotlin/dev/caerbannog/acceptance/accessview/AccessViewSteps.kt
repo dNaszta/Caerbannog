@@ -108,6 +108,7 @@ class AccessViewSteps {
     }
 
     private lateinit var gateway: FakeConnectionGateway
+    private lateinit var secretStore: FakeSecretStore
     private lateinit var active: ActiveConnection
     private lateinit var settings: FakeAppSettings
     private lateinit var test: TestScope
@@ -160,6 +161,7 @@ class AccessViewSteps {
     fun reset() {
         gateway = FakeConnectionGateway()
         val secrets = FakeSecretStore().also { store -> PROFILE_NAMES.forEach { store.store(it, PASSWORD) } }
+        secretStore = secrets
         val session = ConnectionSession(FakePermissionChecker(), secrets)
         active = ActiveConnection(session, gateway)
         settings = FakeAppSettings()
@@ -1302,6 +1304,71 @@ class AccessViewSteps {
 
     @Given("the held password is a JWT with the scopes {string}")
     fun theHeldPasswordIsAJwtWithScopes(scopes: String) = holdJwt(scopes)
+
+    // --- M10-10 part 1 (features/23, @m10-10): a refused token and a token the broker closed the connection for. Brief docs/tasks/M10-10-chip-token-expired.md ---
+
+    // D-A (a): the SHAPE of the saved password picks the text; the Background connected fine, so the connection is made again with the JWT and a refusing broker.
+    @Given("the held password is a JWT that the broker refuses at connect")
+    fun theHeldPasswordIsAJwtThatTheBrokerRefusesAtConnect() {
+        val jwt = jwtWith(null)
+        signInJwt = jwt
+        secretStore.store("prod-eu", jwt)
+        gateway.failWith("prod-eu", FakeConnectionGateway.Failure.CREDENTIALS_REFUSED)
+        connect("prod-eu")
+        assertEquals(ConnectionFailureReason.SIGN_IN_REFUSED, (active.state.value as? LinkState.Failed)?.reason, "precondition: the refused connect, state ${active.state.value}")
+    }
+
+    @Then("I see {string} and {string}")
+    fun iSeeTwoTexts(first: String, second: String) {
+        val shown = listOfNotNull(state.message, state.detail).joinToString("\n")
+        assertTrue(first in shown, "\"$first\" is not on the Access view; it shows:\n$shown")
+        assertTrue(second in shown, "\"$second\" is not on the Access view; it shows:\n$shown")
+    }
+
+    @Then("the message does not contain the token")
+    fun theMessageDoesNotContainTheToken() {
+        val jwt = checkNotNull(signInJwt) { "the scenario set no JWT" }
+        val shown = listOfNotNull(state.message, state.detail, state.connectionBanner, state.refusalBanner, state.readErrorBanner).joinToString("\n")
+        assertFalse(jwt in shown, "the token is on the view:\n$shown")
+        val window = SecretGuard.MIN_HELD_SEGMENT
+        val leaked = (0..jwt.length - window).map { jwt.substring(it, it + window) }.filter { it in shown }
+        assertEquals(emptyList<String>(), leaked, "parts of the token are on the view:\n$shown")
+        assertFalse(shown.contains("eyJ"), "a token shape is on the view:\n$shown")
+    }
+
+    // Both tabs the next steps read are shown with data: the Access view (Who am I) and the Sign-in tab ("I see" reads that one).
+    @Given("the Access view showed data for a token user")
+    fun theAccessViewShowedDataForATokenUser() {
+        becomesTokenUser()
+        current.plugins = OAuthPlugin.Loaded
+        iOpenTheAccessView()
+        signIn.setShown(true)
+        settle()
+        assertTrue(state.screen is AccessScreen.Loaded && state.tokenUser, "precondition: Who am I shows the token user; screen ${state.screen}")
+        assertTrue(signInState.screen is SignInScreen.Loaded, "precondition: the Sign-in tab was read; screen ${signInState.screen}")
+    }
+
+    // The broker closes the live connection (credential expired, code 320): every call of the fake answers the typed TokenExpired; the next refresh finds it.
+    @When("the broker closes the connection with {string}")
+    fun theBrokerClosesTheConnectionWith(reason: String) {
+        assertEquals("credential expired", reason, "the only close reason of this task")
+        gateway.expireToken(checkNotNull(held))
+        pass(5)
+    }
+
+    @Then("the chip says {string}")
+    fun theChipSays(text: String) {
+        val name = checkNotNull(held)
+        val control = dev.caerbannog.core.connections.connectionControlState(
+            profiles = profiles.values.toList(),
+            current = dev.caerbannog.core.connections.CurrentConnection(name, null),
+            link = active.stateOf(name),
+            refreshInterval = dev.caerbannog.core.streams.RefreshInterval.Every5,
+            updatedAtMillis = null,
+            nowMillis = 0,
+        )
+        assertEquals(text, control.chip.reasonPill, "chip: ${control.chip}")
+    }
 
     // --- When ---
 

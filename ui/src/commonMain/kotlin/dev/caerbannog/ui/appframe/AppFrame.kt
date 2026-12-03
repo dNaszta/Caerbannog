@@ -92,12 +92,15 @@ private fun ChipIcon.appIcon(): AppIcon = when (this) {
     ChipIcon.LinkOff -> AppIcon.LinkOff
     ChipIcon.Sync -> AppIcon.Sync
     ChipIcon.Error -> AppIcon.Error
+    // M10-10 STUB (test developer): KeyOff must draw `icon:key_off` (a new AppIcon), Block `icon:block`.
+    ChipIcon.KeyOff -> AppIcon.Error
+    ChipIcon.Block -> AppIcon.Block
 }
 
 @Composable
 private fun ChipIcon.tint(): Color = when (this) {
     ChipIcon.Link -> OkGreen
-    ChipIcon.Error -> MaterialTheme.colorScheme.error
+    ChipIcon.Error, ChipIcon.KeyOff, ChipIcon.Block -> MaterialTheme.colorScheme.error
     ChipIcon.Sync, ChipIcon.LinkOff -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 

@@ -6,7 +6,10 @@ import dev.caerbannog.acceptance.connections.FakeSecretStore
 import dev.caerbannog.acceptance.connections.InMemoryConnectionProfileRepository
 import dev.caerbannog.acceptance.permissions.FakePermissionChecker
 import dev.caerbannog.core.connections.ActiveConnection
+import dev.caerbannog.core.access.SecretGuard
 import dev.caerbannog.core.connections.ChipState
+import dev.caerbannog.core.connections.ConnectionFailureReason
+import dev.caerbannog.core.connections.ConnectionRowState
 import dev.caerbannog.core.connections.ConnectionChipState
 import dev.caerbannog.core.connections.ConnectionControlModel
 import dev.caerbannog.core.connections.BrokerEndpoints
@@ -195,9 +198,14 @@ class ConnectionLifecycleSteps {
                 connect(name)
                 active.disconnect()
             }
+            "Token expired" -> {
+                // M10-10: a connection that showed data and then lost its token, through the real path (the refresh finds the closed connection).
+                connectAndShowData(name)
+                brokerClosesWithCredentialExpired()
+            }
             else -> error("Unknown state in a scenario: '$state'")
         }
-        assertState(name, state)
+        if (state == "Token expired") assertTokenExpired(name) else assertState(name, state)
     }
 
     // The app side of the app bar: the stream list view model and the connection control model, on the same fakes, in virtual time.
@@ -687,6 +695,185 @@ class ConnectionLifecycleSteps {
         }
         assertEquals(kind, chip.kind, "chip state, chip: $chip")
         return chip
+    }
+
+    // --- M10-10: Token expired, Sign-in refused (D-A (a)), brief docs/tasks/M10-10-chip-token-expired.md ---
+    // All values are made-up test values, never real credentials. The shape test is the SecretGuard JWT shape (three parts, eyJ), no decoding.
+
+    private val token = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJkZW1vLXVzZXIifQ.c2lnbmF0dXJlLW5vdC1yZWFs"
+    private val newToken = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJkZW1vLXVzZXIiLCJpYXQiOjJ9.bmV3LXNpZ25hdHVyZS1ub3QtcmVhbA"
+
+    private fun currentRow(): ConnectionRowState = model().state.value.rows.first { it.name == lastName }
+
+    // The connection is up and the stream list shows one row, so "the last data" exists and the refresh timer runs.
+    private fun connectAndShowData(name: String) {
+        connect(name)
+        assertState(name, "Connected")
+        val catalog = gateway.catalogOf(name)
+        catalog.addStream(stream("orders-events", messages = 10))
+        gateway.offsetsOf(name).setFirst("/", "orders-events", 0)
+        list().setShown(true)
+        settle()
+        assertInstanceOf(StreamListScreen.Rows::class.java, list().state.value.screen, "precondition: rows are shown")
+    }
+
+    // The broker closes the live connection (credential expired, code 320): the fake answers the typed TokenExpired; the next refresh turns it into the state.
+    private fun brokerClosesWithCredentialExpired() {
+        gateway.expireToken(lastName)
+        pass(5_000)
+    }
+
+    private fun assertTokenExpired(name: String) {
+        assertEquals(LinkState.Failed(name, ConnectionFailureReason.TOKEN_EXPIRED), active.stateOf(name), "state of $name")
+    }
+
+    // Every text the chip and the popup show for the current connection, for the "does not say" and "shown nowhere" checks.
+    private fun chipAndPopupTexts(): List<String> {
+        settle()
+        val state = model().state.value
+        val chip = state.chip
+        return listOfNotNull(chip.text, chip.stateText, chip.pill?.text, chip.tooltip, chip.accessibleLabel, chip.reasonPill) +
+            state.rows.flatMap { listOfNotNull(it.name, it.stateText, it.note, it.detail) }
+    }
+
+    @Given("the connection {string} holds a token as its password and is connected")
+    fun theConnectionHoldsATokenAndIsConnected(name: String) {
+        secretStore.store(name, token)
+        connectAndShowData(name)
+    }
+
+    @Given("the connection {string} showed data")
+    fun theConnectionShowedData(name: String) {
+        connectAndShowData(name)
+    }
+
+    @When("the broker closes the connection with {string}")
+    fun theBrokerClosesTheConnectionWith(reason: String) {
+        assertEquals("credential expired", reason, "the only close reason of this task")
+        brokerClosesWithCredentialExpired()
+    }
+
+    @Then("the chip and the popup row say {string}")
+    fun theChipAndThePopupRowSay(text: String) {
+        settle()
+        assertEquals(text, model().state.value.chip.reasonPill, "chip reason pill, chip: ${model().state.value.chip}")
+        val row = currentRow()
+        assertTrue(row.stateText.contains(text), "the popup row must say $text, row: $row")
+        assertNotNull(row.detail, "the popup row explains it, row: $row")
+    }
+
+    @Given("the connection {string} holds a token-shaped password")
+    fun theConnectionHoldsATokenShapedPassword(name: String) {
+        secretStore.store(name, token)
+        lastName = name
+    }
+
+    @When("the broker answers the connect with 401 Not_Authorized")
+    fun theBrokerAnswersTheConnectWith401() {
+        gateway.failWith(lastName, FakeConnectionGateway.Failure.CREDENTIALS_REFUSED)
+        connect(lastName)
+    }
+
+    @Then("the chip says {string}")
+    fun theChipSaysReason(text: String) {
+        settle()
+        assertEquals(text, model().state.value.chip.reasonPill, "chip reason pill, chip: ${model().state.value.chip}")
+    }
+
+    @Then("the popup says {string}")
+    fun thePopupSays(text: String) {
+        settle()
+        val row = currentRow()
+        assertTrue(listOfNotNull(row.stateText, row.detail).any { it.contains(text) }, "the popup row must say $text, row: $row")
+    }
+
+    @Then("the chip and the popup do not say {string}")
+    fun theChipAndThePopupDoNotSay(text: String) {
+        val shown = chipAndPopupTexts().filter { it.contains(text) }
+        assertEquals(emptyList<String>(), shown, "texts that say $text")
+    }
+
+    @Given("the connection {string} holds a password that is not token-shaped and the broker refuses it")
+    fun theConnectionHoldsAPlainPasswordTheBrokerRefuses(name: String) {
+        secretStore.store(name, PASSWORD)
+        lastName = name
+        gateway.failWith(name, FakeConnectionGateway.Failure.CREDENTIALS_REFUSED)
+        connect(name)
+    }
+
+    @Then("the popup does not mention a token")
+    fun thePopupDoesNotMentionAToken() {
+        settle()
+        val row = currentRow()
+        val mentions = listOfNotNull(row.stateText, row.detail, row.note).filter { it.contains("token", ignoreCase = true) }
+        assertEquals(emptyList<String>(), mentions, "popup texts that mention a token, row: $row")
+    }
+
+    @Then("the last data stays on screen marked as stale")
+    fun theLastDataStaysOnScreenMarkedAsStale() {
+        val shown = list().state.value
+        assertEquals(listOf("orders-events"), shown.rows.map { it.name }, "rows must stay; screen ${shown.screen}")
+        assertTrue(shown.stale, "the rows must be marked stale")
+        val banner = shown.banner.orEmpty()
+        assertTrue(banner.startsWith("Token expired"), "banner: $banner")
+        assertEquals(emptyList<String>(), secretStore.deleteCalls, "the token stays in the keychain where the user put it")
+    }
+
+    @Then("Retry is offered and no automatic reconnect happens")
+    fun retryIsOfferedAndNoAutomaticReconnect() {
+        assertEquals(RowAction.Retry, currentRow().action, "the app bar offers Retry")
+        val opens = gateway.openCalls.size
+        pass(10 * 60_000L)
+        assertEquals(opens, gateway.openCalls.size, "the gateway was asked to open again: ${gateway.log}")
+        assertTokenExpired(lastName)
+    }
+
+    @Then("no further refresh request is sent")
+    fun noFurtherRefreshRequestIsSent() {
+        val catalog = gateway.catalogOf(lastName)
+        val asked = catalog.calls.size
+        pass(10 * 60_000L)
+        assertEquals(asked, catalog.calls.size, "requests after the token expired: ${catalog.calls}")
+        assertEquals(asked, catalog.calls.size)
+        assertTokenExpired(lastName)
+    }
+
+    @Given("the held password is a JWT that the broker refuses")
+    fun theHeldPasswordIsAJwtThatTheBrokerRefuses() {
+        secretStore.store("prod-eu", token)
+        lastName = "prod-eu"
+        gateway.failWith("prod-eu", FakeConnectionGateway.Failure.CREDENTIALS_REFUSED)
+        connect("prod-eu")
+        // Precondition, so the security check below looks at the state that is the subject of it (a token-shaped password refused at connect).
+        assertEquals(ConnectionFailureReason.SIGN_IN_REFUSED, model().state.value.chip.reasonPill, "precondition: the chip carries the refusal")
+    }
+
+    @When("I open the connection chip popup")
+    fun iOpenTheConnectionChipPopup() {
+        seenText += chipAndPopupTexts()
+        seenText += active.state.value.toString()
+        seenText += session.state.value.toString()
+        seenText += gateway.log.toList().toString()
+    }
+
+    @Then("the token, and any part of it, is shown nowhere")
+    fun theTokenIsShownNowhere() {
+        val everything = seenText.joinToString("\n")
+        val window = SecretGuard.MIN_HELD_SEGMENT
+        val leaked = (0..token.length - window).map { token.substring(it, it + window) }.filter { it in everything }
+        assertEquals(emptyList<String>(), leaked, "parts of the token found in what the chip, the popup and the state show: $everything")
+        assertFalse(everything.contains("eyJ"), "a token shape appears in: $everything")
+    }
+
+    @Given("I saved a new password for {string}")
+    fun iSavedANewPasswordFor(name: String) {
+        secretStore.store(name, newToken)
+    }
+
+    @When("I press Retry")
+    fun iPressRetry() {
+        model().retry(lastName)
+        settle()
     }
 
     // --- helpers ---

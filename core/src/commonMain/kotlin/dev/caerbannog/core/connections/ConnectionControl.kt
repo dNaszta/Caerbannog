@@ -15,8 +15,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Which icon the chip or a popup row shows. Icon and text are always both there; colour is never the only signal. */
-enum class ChipIcon { LinkOff, Sync, Link, Error }
+/** Which icon the chip or a popup row shows (M10-10: KeyOff for Token expired, Block for Sign-in refused, as drawn in Main.dc.html). Icon and text are always both there; colour is never the only signal. */
+enum class ChipIcon { LinkOff, Sync, Link, Error, KeyOff, Block }
 
 /** The five chip states of the table in "Connection control" (a sealed type, not boolean flags). */
 sealed interface ChipState {
@@ -56,6 +56,13 @@ data class ConnectionChipState(
      * so it never shows the warning.
      */
     val notEncrypted: Boolean = false,
+    /**
+     * M10-10 (COMPILE-ONLY STUB, test developer): the red reason pill of the chip (mockup `Main.dc.html` frames 1 to 4), only for a Failed link
+     * whose reason is [ConnectionFailureReason.TOKEN_EXPIRED], [ConnectionFailureReason.SIGN_IN_REFUSED] or [ConnectionFailureReason.CREDENTIALS_REFUSED]
+     * (the reason text itself); null otherwise (other failures keep the tooltip only, as today). The accessible label then reads
+     * `Connection prod-eu, Token expired. Open connection menu` (with `, Not encrypted` before the full stop on a plain profile).
+     */
+    val reasonPill: String? = null,
 )
 
 /** One saved profile in the popup. [stateText] is "Connected", "Disconnected", "Connecting" or "Failed: <reason>". */
@@ -71,7 +78,19 @@ data class ConnectionRowState(
     val notEncrypted: Boolean = false,
     /** M8-06c: true only for the current row while its link is Connected and its session status is `Done(MigrationSource)`. */
     val offersMigration: Boolean = false,
+    /**
+     * M10-10 (COMPILE-ONLY STUB): the sentence under the state text of a Failed row: [ConnectionNotes.TOKEN_EXPIRED_DETAIL] for Token expired,
+     * [ConnectionNotes.SIGN_IN_REFUSED_DETAIL] for Sign-in refused, null for every other state (Credentials were refused has no detail).
+     */
+    val detail: String? = null,
 )
+
+/**
+ * M10-10 (COMPILE-ONLY STUB): the one line of the connection panel (profile card) for [link]: "Token expired" for that reason (no "Failed:" prefix),
+ * "Failed: <reason>" for every other Failed link (Sign-in refused, Credentials were refused, ...), null for Connecting, Connected and Disconnected.
+ * Pure, so the screen and the tests cannot drift. Never contains a password or a token.
+ */
+fun connectionPanelLine(link: LinkState): String? = null
 
 /** "Stream list refresh" section. [note] is "Connect to refresh", "Not loaded yet" or "Updated N s ago". */
 data class RefreshSectionState(
