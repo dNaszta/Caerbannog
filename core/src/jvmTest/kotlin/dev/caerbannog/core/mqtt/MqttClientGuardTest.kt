@@ -112,6 +112,13 @@ class MqttClientGuardTest {
     }
 
     @Test
+    fun `a null held secret still hides a JWT-shaped client id`() {
+        val out = guard(row(id = jwt), secret = null).single()
+        assertEquals(hidden, out.clientId)
+        assertEquals(1, out.hiddenValues)
+    }
+
+    @Test
     fun `a null connection name stays null and counts nothing`() {
         val out = guard(row(connectionName = null)).single()
         assertEquals(null, out.connectionName)

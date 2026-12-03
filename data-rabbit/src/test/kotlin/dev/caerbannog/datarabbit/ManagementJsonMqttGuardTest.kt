@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test
 
 /**
  * M10-07c ruling 1: `parseMqttClients` gets an optional `heldSecret: String? = null` that scans the RAW routing key (and it with `%2E` read as `.`). `ManagementJsonMqttTest` stays unchanged;
- * these are the new cases. Red until step 3 for the hiding; the default case passes on the stub.
+ * these are the new cases. Round 2 ruling: a null secret still shape-scans all three forms and only skips the held-password windows. Red until step 3 for the hiding.
  */
 class ManagementJsonMqttGuardTest {
     private val jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJkZXZpY2UtMDEifQ.c2lnbmF0dXJlLW5vdC1yZWFs"
@@ -20,10 +20,10 @@ class ManagementJsonMqttGuardTest {
             as CatalogResult.Success).value.single().subscriptions
 
     @Test
-    fun `without a held secret the output is what it was, an ordinary key and a JWT key alike`() {
+    fun `without a held secret an ordinary key is unchanged and a JWT key is still hidden, not translated`() {
         assertEquals(listOf(MqttSubscription("telemetry/temperature", 1)), subs("telemetry.temperature", null))
         assertEquals(subs("telemetry.temperature", null), subs("telemetry.temperature", "correct-horse-battery"))
-        assertEquals(listOf(MqttSubscription(jwt.replace('.', '/'), 1)), subs(jwt, null), "the parser alone does not guess: with null it translates as before")
+        assertEquals(listOf(MqttSubscription("hidden", 1, hidden = true)), subs(jwt, null))
     }
 
     @Test
@@ -32,6 +32,20 @@ class ManagementJsonMqttGuardTest {
             val out = subs(key, "correct-horse-battery")
             assertEquals(listOf(MqttSubscription("hidden", 1, hidden = true)), out, key)
         }
+    }
+
+    @Test
+    fun `a null held secret still hides every secret shape in the raw, the encoded and the translated form`() {
+        for (key in listOf(jwt, jwt.replace(".", "%2E"), "a.$jwt.b", "x.token=abc")) {
+            assertEquals(listOf(MqttSubscription("hidden", 1, hidden = true)), subs(key, null), key)
+        }
+    }
+
+    @Test
+    fun `a held password window in a key is hidden with a secret and kept with null`() {
+        val key = "devices.x-correct-horse-battery-y"
+        assertEquals(listOf(MqttSubscription("hidden", 1, hidden = true)), subs(key, "correct-horse-battery"))
+        assertEquals(listOf(MqttSubscription("devices/x-correct-horse-battery-y", 1)), subs(key, null), "null only skips the held-password windows")
     }
 
     @Test

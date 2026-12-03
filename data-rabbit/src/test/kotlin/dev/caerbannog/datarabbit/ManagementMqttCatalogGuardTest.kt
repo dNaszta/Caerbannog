@@ -222,6 +222,16 @@ class ManagementMqttCatalogGuardTest {
     }
 
     @Test
+    fun `a heldSecret lambda that returns null still hides a JWT topic and counts it`() {
+        val (rows, _) = list(listOf(connection("sensor-01")), listOf(binding("sensor-01", "devices.$dotted.status")), secret = null)
+        val row = rows.single()
+        assertEquals(hidden, row.subscriptions.single().topic)
+        assertTrue(row.subscriptions.single().hidden)
+        assertEquals(1, row.hiddenValues)
+        assertFalse(row.toString().contains("eyJ"), row.toString())
+    }
+
+    @Test
     fun `a JWT topic of an offline client and an active one both count, end to end`() {
         val (rows, seen) = list(
             listOf(connection("sensor-01")),
