@@ -31,6 +31,7 @@ import dev.caerbannog.core.topology.QueueRowView
 import dev.caerbannog.core.topology.QueueTypeFilter
 import dev.caerbannog.core.topology.TopologyState
 import dev.caerbannog.core.topology.TopologyTexts
+import dev.caerbannog.ui.components.Note
 import dev.caerbannog.ui.connections.AppIcon
 import dev.caerbannog.ui.connections.ConnectionIcon
 import dev.caerbannog.ui.connections.SmallIconSize
@@ -210,7 +211,7 @@ private fun bindingRow(index: Int, binding: BindingRowView) = TableRowSpec(
 private fun MqttClientsTable(state: TopologyState, loading: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // The same approved sentence as the Clients tab; the value is never named.
-        state.mqttHiddenNotice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("mqttHiddenNotice")) }
+        state.mqttHiddenNotice?.let { Note(AppIcon.VisibilityOff, it, "mqttHiddenNotice") }
         TopologyTable("mqttClientsTable", MqttColumns, if (loading) null else state.mqttClients.map(::mqttRow), state.stale)
     }
 }
