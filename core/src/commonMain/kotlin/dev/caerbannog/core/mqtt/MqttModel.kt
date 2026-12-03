@@ -47,6 +47,8 @@ data class PublishMqttRequest(
 data class MqttSubscription(
     val topic: String,
     val qos: Int = 0,
+    /** M10-07c: true when [topic] was replaced by "hidden" (by the parser from the raw routing key, or by `MqttClientGuard`). The raw value is never stored. */
+    val hidden: Boolean = false,
 )
 
 /** One MQTT client connection or retained session in RabbitMQ. */

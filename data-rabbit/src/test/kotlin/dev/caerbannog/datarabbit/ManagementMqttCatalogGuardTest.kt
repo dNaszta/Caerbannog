@@ -162,4 +162,73 @@ class ManagementMqttCatalogGuardTest {
         for (secret in listOf(jwt, jwt2, held, "zzz999", "qq88", "eyJ")) assertFalse(text.contains(secret), "$secret in $text")
         assertEquals(listOf("GET $connectionsPath", "GET $bindingsPath"), seen, "no new request, GET only")
     }
+
+    // --- ruling 1 (architect, after step 2): the topic translation must not hide a JWT. The RAW routing key, it with %2E read as ".", and the translated topic are all scanned. ---
+
+    private val dotted = jwt
+    private val encoded = jwt.replace(".", "%2E")
+
+    private fun topicsFor(routingKey: String): Pair<MqttClientRow, List<String>> {
+        val (rows, seen) = list(listOf(connection("sensor-01")), listOf(binding("sensor-01", routingKey)))
+        return rows.single() to seen
+    }
+
+    @Test
+    fun `a JWT as the whole routing key is hidden, counted once, and nowhere in the result`() {
+        val (row, _) = topicsFor(dotted)
+        assertEquals(hidden, row.subscriptions.single().topic)
+        assertTrue(row.subscriptions.single().hidden)
+        assertEquals(1, row.subscriptions.single().qos)
+        assertEquals(1, row.hiddenValues, "once, although the parser and the guard may both see it")
+        assertFalse(row.toString().contains("eyJ"), row.toString())
+    }
+
+    @Test
+    fun `a JWT as one part of a longer routing key is hidden`() {
+        val (row, _) = topicsFor("devices.$dotted.status")
+        assertEquals(hidden, row.subscriptions.single().topic)
+        assertEquals(1, row.hiddenValues)
+        assertFalse(row.toString().contains("eyJ"), row.toString())
+    }
+
+    @Test
+    fun `a JWT with the dots encoded as percent 2E is hidden, whole or inside a longer key`() {
+        for (key in listOf(encoded, "devices.$encoded.status")) {
+            val (row, _) = topicsFor(key)
+            assertEquals(hidden, row.subscriptions.single().topic, key)
+            assertEquals(1, row.hiddenValues, key)
+            assertFalse(row.toString().contains("eyJ"), row.toString())
+        }
+    }
+
+    @Test
+    fun `token equals in a routing key and a held password window in a routing key are hidden`() {
+        val (row, _) = list(
+            listOf(connection("sensor-01")),
+            listOf(binding("sensor-01", "devices.token=abc123"), binding("sensor-01", "devices.x-$held-y", qos = 0), binding("sensor-01", "telemetry.temperature", qos = 2)),
+        )
+        val subs = row.single().subscriptions
+        assertEquals(listOf(hidden, hidden, "telemetry/temperature"), subs.map { it.topic })
+        assertEquals(listOf(true, true, false), subs.map { it.hidden })
+        assertEquals(2, row.single().hiddenValues)
+    }
+
+    @Test
+    fun `an ordinary routing key still becomes the topic and nothing is flagged`() {
+        val (row, _) = topicsFor("telemetry.temperature")
+        assertEquals(MqttSubscription("telemetry/temperature", 1), row.subscriptions.single())
+        assertFalse(row.subscriptions.single().hidden)
+        assertEquals(0, row.hiddenValues)
+    }
+
+    @Test
+    fun `a JWT topic of an offline client and an active one both count, end to end`() {
+        val (rows, seen) = list(
+            listOf(connection("sensor-01")),
+            listOf(binding("sensor-01", "a.$dotted"), binding("offline-01", "b.$encoded")),
+        )
+        assertEquals(listOf(1, 1), rows.map { it.hiddenValues })
+        assertEquals(listOf("GET $connectionsPath", "GET $bindingsPath"), seen)
+        assertFalse(rows.toString().contains("eyJ"), rows.toString())
+    }
 }

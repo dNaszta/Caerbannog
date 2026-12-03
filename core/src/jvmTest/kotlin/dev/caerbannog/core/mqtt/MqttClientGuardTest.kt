@@ -89,8 +89,26 @@ class MqttClientGuardTest {
         assertEquals("sensor-01", out.rowKey, "the id was not hidden, so the key stays")
         assertEquals(hidden, out.connectionName)
         assertEquals(hidden, out.username)
-        assertEquals(listOf(MqttSubscription(hidden, 1), MqttSubscription("sensors/temp", 0), MqttSubscription(hidden, 2)), out.subscriptions, "qos stays")
+        assertEquals(listOf(MqttSubscription(hidden, 1, hidden = true), MqttSubscription("sensors/temp", 0), MqttSubscription(hidden, 2, hidden = true)), out.subscriptions, "qos stays")
         assertEquals(4, out.hiddenValues, "connection name, user and two topics")
+    }
+
+    @Test
+    fun `a subscription the parser already hid counts once, and a translated hit counts once, in the same row`() {
+        val out = guard(
+            row(subs = listOf(MqttSubscription(hidden, 1, hidden = true), MqttSubscription("t/token=abc", 0), MqttSubscription("ok/t", 0))),
+        ).single()
+        assertEquals(2, out.hiddenValues, "one from the parser flag, one from the guard's own scan; never 3")
+        assertEquals(listOf(hidden, hidden, "ok/t"), out.subscriptions.map { it.topic })
+        assertEquals(listOf(true, true, false), out.subscriptions.map { it.hidden }, "the flag says the topic was hidden, whoever hid it")
+        assertEquals(listOf(1, 0, 0), out.subscriptions.map { it.qos })
+    }
+
+    @Test
+    fun `a hidden flag with a topic that is not a secret still counts once and is kept`() {
+        val out = guard(row(subs = listOf(MqttSubscription(hidden, 2, hidden = true)))).single()
+        assertEquals(1, out.hiddenValues)
+        assertEquals(MqttSubscription(hidden, 2, hidden = true), out.subscriptions.single())
     }
 
     @Test

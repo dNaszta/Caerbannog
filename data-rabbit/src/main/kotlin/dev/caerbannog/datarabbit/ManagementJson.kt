@@ -439,6 +439,8 @@ internal object ManagementJson {
         connectionsBody: String,
         bindingsBody: String? = null,
         vhost: String? = null,
+        /** M10-07c COMPILE-ONLY STUB: not used yet. The held password for scanning the RAW routing key (and it with `%2E` read as `.`) of a binding before the topic translation. */
+        heldSecret: String? = null,
     ): CatalogResult<List<MqttClientRow>> = guarded(connectionsBody) { root ->
         val subscriptionsByClient = mutableMapOf<String, MutableList<MqttSubscription>>()
         if (!bindingsBody.isNullOrBlank()) {
