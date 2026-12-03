@@ -50,6 +50,8 @@ data class MqttClientRowView(
     val subscriptionCount: Int,
     val subscriptions: List<dev.caerbannog.core.mqtt.MqttSubscription>,
     val connected: Boolean,
+    /** M10-07c: list key, test tag and graph node id of the row (see `MqttClientRow.rowKey`); the display name stays [clientId]. */
+    val rowKey: String = clientId,
 )
 
 /** One queue row. [membersOnline] is "2 of 3"; a classic queue has no leader and no members: both read [TopologyTexts.NOT_APPLICABLE]. A null count reads "n/a", never 0. */
@@ -134,6 +136,8 @@ data class TopologyState(
     val exchanges: List<ExchangeRowView> = emptyList(),
     val bindings: List<BindingRowView> = emptyList(),
     val mqttClients: List<MqttClientRowView> = emptyList(),
+    /** M10-07c: `ClientsTexts.hidden(n)` where n is the sum of `hiddenValues` over the loaded MQTT rows; null when n is 0. Tag `mqttHiddenNotice`, above the table. COMPILE-ONLY STUB: never set yet. */
+    val mqttHiddenNotice: String? = null,
     val showDefaultExchange: Boolean = false,
     val bindingsView: BindingsViewMode = BindingsViewMode.Table,
     val graph: BindingGraph? = null,

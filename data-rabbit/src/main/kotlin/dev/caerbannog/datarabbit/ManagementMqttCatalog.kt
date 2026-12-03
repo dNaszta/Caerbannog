@@ -10,6 +10,8 @@ import dev.caerbannog.core.streams.CatalogResult
 internal class ManagementMqttCatalog(
     private val http: ManagementHttp,
     private val requests: ManagementRequests,
+    /** M10-07c: the held password for the guard, read per call and never stored (wired `{ password }` in `RabbitMqConnectionGateway`). COMPILE-ONLY STUB: not used yet. */
+    private val heldSecret: () -> String? = { null },
 ) : MqttCatalog {
 
     override suspend fun listClients(vhost: String?): CatalogResult<List<MqttClientRow>> {
