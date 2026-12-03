@@ -1,6 +1,7 @@
 package dev.caerbannog.datarabbit
 
 import dev.caerbannog.core.mqtt.MqttCatalog
+import dev.caerbannog.core.mqtt.MqttClientGuard
 import dev.caerbannog.core.mqtt.MqttClientRow
 import dev.caerbannog.core.streams.CatalogResult
 
@@ -10,7 +11,7 @@ import dev.caerbannog.core.streams.CatalogResult
 internal class ManagementMqttCatalog(
     private val http: ManagementHttp,
     private val requests: ManagementRequests,
-    /** M10-07c: the held password for the guard, read per call and never stored (wired `{ password }` in `RabbitMqConnectionGateway`). COMPILE-ONLY STUB: not used yet. */
+    /** M10-07c: the held password for the guard, read per call and never stored (wired `{ password }` in `RabbitMqConnectionGateway`). */
     private val heldSecret: () -> String? = { null },
 ) : MqttCatalog {
 
@@ -28,6 +29,11 @@ internal class ManagementMqttCatalog(
             }
         } else null
 
-        return ManagementJson.parseMqttClients(connBody, bindingsBody, vhost)
+        // One read of the held password per call; the guard runs after the subscription join, which needs the raw client id.
+        val secret = heldSecret()
+        return when (val parsed = ManagementJson.parseMqttClients(connBody, bindingsBody, vhost, secret)) {
+            is CatalogResult.Success -> CatalogResult.Success(MqttClientGuard.guard(parsed.value, secret))
+            else -> parsed
+        }
     }
 }

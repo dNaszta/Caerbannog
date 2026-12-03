@@ -1,5 +1,6 @@
 package dev.caerbannog.datarabbit
 
+import dev.caerbannog.core.access.SecretGuard
 import dev.caerbannog.core.json.ArgumentValue
 import dev.caerbannog.core.json.ArgumentValueJson
 import dev.caerbannog.core.json.UntrustedJson
@@ -439,7 +440,7 @@ internal object ManagementJson {
         connectionsBody: String,
         bindingsBody: String? = null,
         vhost: String? = null,
-        /** M10-07c COMPILE-ONLY STUB: not used yet. The held password for scanning the RAW routing key (and it with `%2E` read as `.`) of a binding before the topic translation. */
+        /** M10-07c: the held password for scanning the RAW routing key (and it with `%2E` read as `.`) of a binding before the topic translation. Null only skips the held-password windows. */
         heldSecret: String? = null,
     ): CatalogResult<List<MqttClientRow>> = guarded(connectionsBody) { root ->
         val subscriptionsByClient = mutableMapOf<String, MutableList<MqttSubscription>>()
@@ -460,8 +461,12 @@ internal object ManagementJson {
                     }
                     val routingKey = b.string("routing_key").orEmpty()
                     val topic = routingKey.replace('.', '/').replace('*', '+')
+                    // The translation turns a dotted JWT into slashes and breaks its shape, so every form is scanned; the raw key is never stored.
+                    val secretForm = listOf(routingKey, routingKey.replace("%2E", ".", ignoreCase = true), topic)
+                        .any { SecretGuard.redact(it, heldSecret).hidden }
+                    val subscription = if (secretForm) MqttSubscription(SecretGuard.HIDDEN, qos, hidden = true) else MqttSubscription(topic = topic, qos = qos)
                     subscriptionsByClient.getOrPut(clientId) { mutableListOf() }
-                        .add(MqttSubscription(topic = topic, qos = qos))
+                        .add(subscription)
                 }
             } catch (_: Exception) {
                 // Ignore bindings parsing failures: subscriptions stay empty

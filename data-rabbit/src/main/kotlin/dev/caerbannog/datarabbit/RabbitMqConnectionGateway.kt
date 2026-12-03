@@ -81,7 +81,7 @@ class RabbitMqConnectionGateway(
                 secret = { password },
                 resources = listOf(environments, http),
                 log = log,
-                mqtt = ManagementMqttCatalog(http, requests),
+                mqtt = ManagementMqttCatalog(http, requests) { password },
                 mqttPublisher = RabbitMqMqttPublisher(profile, password, transport),
                 queueInspector = ManagementQueueMessageInspector(http, requests),
                 migrationExecutor = access.executor,
