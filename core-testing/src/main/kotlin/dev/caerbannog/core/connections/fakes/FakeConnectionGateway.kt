@@ -300,6 +300,10 @@ class FakeConnectionGateway(
         }
         logins.incrementAndGet()
         overviews.incrementAndGet()
+        // M10-10: a connection opened now was signed in with what the keychain holds now, so a closure of the previous connection for an expired token does not carry over.
+        catalogOf(name).tokenExpired = false
+        topologyOf(name).tokenExpired = false
+        accessOf(name).tokenExpired = false
         val threeX = version != null && dev.caerbannog.core.connections.isMigrationSourceOnly(version)
         val held = Held(
             profileName = name,

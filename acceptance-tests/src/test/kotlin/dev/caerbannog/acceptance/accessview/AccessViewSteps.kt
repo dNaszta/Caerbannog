@@ -1341,6 +1341,7 @@ class AccessViewSteps {
     fun theAccessViewShowedDataForATokenUser() {
         becomesTokenUser()
         current.plugins = OAuthPlugin.Loaded
+        current.listedVhosts = listOf("/", HOME_VHOST)
         iOpenTheAccessView()
         signIn.setShown(true)
         settle()
