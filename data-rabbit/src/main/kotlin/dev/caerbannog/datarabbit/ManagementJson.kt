@@ -444,6 +444,7 @@ internal object ManagementJson {
         heldSecret: String? = null,
     ): CatalogResult<List<MqttClientRow>> = guarded(connectionsBody) { root ->
         val subscriptionsByClient = mutableMapOf<String, MutableList<MqttSubscription>>()
+        val seenSubscriptions = mutableSetOf<Triple<String, String, Int>>()
         if (!bindingsBody.isNullOrBlank()) {
             try {
                 // Too deep or not JSON: no subscription data, the connections are still listed.
@@ -465,8 +466,9 @@ internal object ManagementJson {
                     val secretForm = listOf(routingKey, routingKey.replace("%2E", ".", ignoreCase = true), topic)
                         .any { SecretGuard.redact(it, heldSecret).hidden }
                     val subscription = if (secretForm) MqttSubscription(SecretGuard.HIDDEN, qos, hidden = true) else MqttSubscription(topic = topic, qos = qos)
-                    subscriptionsByClient.getOrPut(clientId) { mutableListOf() }
-                        .add(subscription)
+                    // Duplicates collapse here, on the raw key for a hidden topic (two different secrets must stay two values) and on the topic otherwise. The raw key lives only in this set.
+                    val identity = if (secretForm) Triple(clientId, "raw:$routingKey", qos) else Triple(clientId, "topic:$topic", qos)
+                    if (seenSubscriptions.add(identity)) subscriptionsByClient.getOrPut(clientId) { mutableListOf() }.add(subscription)
                 }
             } catch (_: Exception) {
                 // Ignore bindings parsing failures: subscriptions stay empty
@@ -499,7 +501,7 @@ internal object ManagementJson {
             val cleanSession = (clientProps?.get("clean_start") as? JsonPrimitive)?.booleanOrNull
                 ?: (clientProps?.get("clean_session") as? JsonPrimitive)?.booleanOrNull
 
-            val subs = subscriptionsByClient[clientId].orEmpty().distinct()
+            val subs = subscriptionsByClient[clientId].orEmpty()
 
             MqttClientRow(
                 clientId = clientId,
@@ -531,7 +533,7 @@ internal object ManagementJson {
                     connectedAt = null,
                     ssl = false,
                     cleanSession = false,
-                    subscriptions = subs.distinct(),
+                    subscriptions = subs,
                     connected = false,
                 )
             }
