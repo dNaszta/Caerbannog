@@ -1,5 +1,6 @@
 package dev.caerbannog.core.access
 
+import dev.caerbannog.core.access.fakes.HostileValues
 import dev.caerbannog.core.streams.StreamClientsTexts
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -59,6 +60,14 @@ class AccessToolLimitsTest {
         val text = AccessToolTexts.profileNotFound(long)
         assertTrue(text.length < 300, "the agent's own input is echoed with a bound: ${text.length} characters")
         assertFalse(text.contains("x".repeat(201)))
+    }
+
+    @Test
+    fun `a secret-shaped profile name is hidden whole, redacted before it is cut (M10-08c)`() {
+        assertEquals("Profile 'hidden' not found", AccessToolTexts.profileNotFound(HostileValues.JWT.value))
+        val straddling = AccessToolTexts.profileNotFound("x".repeat(195) + HostileValues.JWT.value)
+        assertEquals("Profile 'hidden' not found", straddling, "the JWT starts at 195; cutting first would leave a piece of it")
+        assertFalse(straddling.contains("eyJ"))
     }
 
     @Test

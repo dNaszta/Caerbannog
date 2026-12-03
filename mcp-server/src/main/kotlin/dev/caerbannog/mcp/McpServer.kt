@@ -35,6 +35,7 @@ import dev.caerbannog.core.streams.StreamSummary
 import dev.caerbannog.core.topology.QueuePage
 import dev.caerbannog.core.topology.QueueRow
 import dev.caerbannog.core.topology.TopologyCatalog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -448,6 +449,8 @@ class McpServer(
                     )
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             System.err.println("Error processing MCP request: ${e.message}")
             json.encodeToString(
@@ -1179,7 +1182,12 @@ class McpServer(
         while (true) {
             val line = reader.readLine() ?: break
             if (line.isBlank()) continue
-            val response = handleRequest(line)
+            // One cancelled call must not end the server: answer it with a fixed text (never the exception message, it may carry secrets) and serve the next line.
+            val response = try {
+                handleRequest(line)
+            } catch (_: CancellationException) {
+                json.encodeToString(JsonRpcResponse(error = JsonRpcError(code = -32603, message = "Request cancelled")))
+            }
             if (response != null) {
                 output.println(response)
                 output.flush()

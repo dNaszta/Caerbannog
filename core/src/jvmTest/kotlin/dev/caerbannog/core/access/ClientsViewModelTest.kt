@@ -113,6 +113,30 @@ class ClientsViewModelTest {
     }
 
     @Test
+    fun `the broker going away between two pages of a refresh keeps the old list, marks it stale and leaves no reading line (M10-08b)`() = runTest {
+        val s = ClientsHarness(this, refresh = RefreshInterval.Every5)
+        s.access.addConnections("svc-orders", 1200)
+        s.open()
+        assertEquals(1200, s.group("svc-orders")?.connections)
+        s.access.unreachableAtConnectionsPage = 2
+        s.pass(5)
+        assertTrue(s.state.stale)
+        assertEquals(ConnectionFailureReason.CONNECTION_LOST, s.state.connectionBanner)
+        assertEquals(1200, s.group("svc-orders")?.connections, "the older complete list stays, not the half read")
+        assertNull(s.state.readingLine, "no reading line for a read that stopped")
+    }
+
+    @Test
+    fun `a failing page on a first multi-page read leaves no reading line (M10-08b)`() = runTest {
+        val s = ClientsHarness(this)
+        s.access.addConnections("svc-orders", 1200)
+        s.access.connectionsFailure = AccessResult.Unexpected("HTTP 500")
+        s.open()
+        assertNull(s.state.readingLine)
+        assertTrue(s.state.screen is ClientsScreen.Failed, "${s.state.screen}")
+    }
+
+    @Test
     fun `a refused sign-in on the first read is a failed screen, later it is the refusal banner and the data stays`() = runTest {
         val first = ClientsHarness(this)
         first.access.refusesSignIn = true

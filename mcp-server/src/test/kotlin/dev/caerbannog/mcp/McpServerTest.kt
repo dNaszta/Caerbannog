@@ -80,6 +80,15 @@ class McpServerTest {
     )
 
     @Test
+    fun `a cancelled tool call is rethrown and not answered as a JSON-RPC internal error (M10-08c)`() {
+        // The Access tools rethrow CancellationException (McpAccessTools lines 167 and 175), so it reaches the outer catch of handleParsedRequest.
+        val world = AccessToolsWorld(providerFails = kotlinx.coroutines.CancellationException("cancelled by the test"))
+        val request = """{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"${AccessToolsWorld.SUMMARY}","arguments":{"profile":"prod-eu"}}}"""
+        val answer = try { world.server.handleRequest(request) } catch (e: kotlinx.coroutines.CancellationException) { return }
+        org.junit.jupiter.api.Assertions.fail<Unit>("expected the CancellationException to propagate, but the server answered: $answer")
+    }
+
+    @Test
     fun `initialize handshake returns protocol version and tool capability`() {
         val req = """{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}}"""
         val resp = server.handleRequest(req)
@@ -205,6 +214,32 @@ class McpServerTest {
             val jsonElement = json.parseToJsonElement(line).jsonObject
             assertEquals("2.0", jsonElement["jsonrpc"]?.jsonPrimitive?.content)
         }
+    }
+
+    @Test
+    fun `stdio loop answers a cancelled call with a fixed internal error and keeps serving (M10-08c round 2)`() {
+        val world = AccessToolsWorld(providerFails = kotlinx.coroutines.CancellationException("cancelled: password=hunter2 amqps://svc:hunter2@broker"))
+        val lines = listOf(
+            """{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"${AccessToolsWorld.SUMMARY}","arguments":{"profile":"prod-eu"}}}""",
+            """{"jsonrpc":"2.0","id":8,"method":"ping"}""",
+        ).joinToString("\n") + "\n"
+        val out = ByteArrayOutputStream()
+        // A timeout so a dead loop fails fast instead of hanging; a thrown CancellationException fails the test at once.
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(20)) {
+            world.server.runStdio(ByteArrayInputStream(lines.toByteArray(Charsets.UTF_8)), PrintStream(out))
+        }
+        val answers = out.toString(Charsets.UTF_8).lines().filter { it.isNotBlank() }
+        assertEquals(2, answers.size, "the cancelled call is answered and the next line is served: $answers")
+        val first = json.parseToJsonElement(answers[0]).jsonObject
+        val error = first["error"]?.jsonObject ?: throw AssertionError("expected a JSON-RPC error: ${answers[0]}")
+        assertEquals(-32603, error["code"]?.jsonPrimitive?.content?.toInt())
+        assertEquals("Request cancelled", error["message"]?.jsonPrimitive?.content)
+        val id = first["id"]
+        assertTrue(id == null || id is kotlinx.serialization.json.JsonNull, "id is null: ${answers[0]}")
+        assertFalse(answers[0].contains("hunter2") || answers[0].contains("cancelled:"), "no exception text: ${answers[0]}")
+        val ping = json.parseToJsonElement(answers[1]).jsonObject
+        assertEquals(8, ping["id"]?.jsonPrimitive?.content?.toInt())
+        assertTrue(ping["error"] == null || ping["error"] is kotlinx.serialization.json.JsonNull, "ping is answered normally: ${answers[1]}")
     }
 
     @Test

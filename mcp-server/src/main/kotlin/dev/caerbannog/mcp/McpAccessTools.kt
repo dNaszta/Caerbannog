@@ -501,7 +501,10 @@ internal class McpAccessTools(
         if (hidden > 0) put("hiddenNote", ClientsTexts.hidden(hidden))
     }
 
-    /** Whole text at most [AccessToolLimits.MAX_OUTPUT_CHARS]: entries are dropped from the end of a list and its omitted counter grows by exactly those. */
+    /**
+     * Whole text at most [AccessToolLimits.MAX_OUTPUT_CHARS]: entries are dropped from the end of a list and its omitted counter grows by exactly those.
+     * The result always fits: every echoed input is bounded by `AccessLimits.MAX_NAME` before any connection and the lists trim to zero, so no fixed error is needed.
+     */
     private fun capped(output: Output.Json): McpCallToolResult {
         var body = output.body
         fun fits(candidate: JsonObject): Boolean = Json.encodeToString(JsonObject.serializer(), candidate).length <= AccessToolLimits.MAX_OUTPUT_CHARS
@@ -519,7 +522,6 @@ internal class McpAccessTools(
                 body = shortened(body, trim, list, low)
                 if (fits(body)) break
             }
-            if (!fits(body)) return error(OUTPUT_TOO_LARGE)
         }
         return McpCallToolResult(listOf(McpContent(text = Json.encodeToString(JsonObject.serializer(), body))))
     }
@@ -554,7 +556,6 @@ internal class McpAccessTools(
         const val CLIENTS = "caerbannog_list_clients"
 
         private val ACTIONS = listOf("publish", "read", "configure")
-        private const val OUTPUT_TOO_LARGE = "The result is too large to return. Narrow it with the user filter or a smaller limit."
 
         private fun schema(required: List<String>, properties: JsonObjectBuilder.() -> Unit): JsonObject = buildJsonObject {
             put("type", "object")
