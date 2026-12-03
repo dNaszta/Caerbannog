@@ -23,7 +23,8 @@ class BindingGraphMqttRowKeyTest {
         assertEquals(3, mqttNodes.size, "nodes: ${mqttNodes.map { it.id }}")
         assertEquals(listOf("m:hidden-1", "m:hidden-2", "m:sensor-01"), mqttNodes.map { it.id }.sorted())
         assertEquals(listOf("hidden", "hidden", "sensor-01"), mqttNodes.map { it.name }.sorted(), "the display name stays the client id")
-        assertEquals(3, graph.nodes.map { it.node.id }.toSet().size)
+        assertEquals(4, graph.nodes.map { it.node.id }.toSet().size, "the three MQTT nodes plus the amq.topic exchange node the graph adds for MQTT clients (M6 behaviour)")
+        assertEquals(1, graph.nodes.count { it.node.kind == GraphNodeKind.Exchange && it.node.id == "e:amq.topic" })
         val edgeTargets = graph.edges.filter { it.edge.targetId.startsWith("m:") }.associate { it.edge.targetId to it.edge.routingKey }
         assertEquals("sensors/a (QoS 1)", edgeTargets["m:hidden-1"])
         assertEquals("sensors/b (QoS 1)", edgeTargets["m:hidden-2"])
