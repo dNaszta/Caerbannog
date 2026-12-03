@@ -17,11 +17,22 @@ sealed interface LinkState {
     /** Connect did not succeed; nothing is held. [reason] is plain text without secrets. */
     data class Failed(override val name: String, val reason: String) : LinkState {
         /**
-         * M10-10 (COMPILE-ONLY STUB, test developer): the one shared predicate of "the link was lost, data goes stale". TO BUILD: true for
-         * [ConnectionFailureReason.CONNECTION_LOST] and [ConnectionFailureReason.TOKEN_EXPIRED], false for every other reason (also
-         * SIGN_IN_REFUSED and CREDENTIALS_REFUSED: nothing was ever held then). All seven view models use it instead of `reason == CONNECTION_LOST`.
+         * The one shared predicate of "the link was lost, data goes stale" (M10-10): true for [ConnectionFailureReason.CONNECTION_LOST] and
+         * [ConnectionFailureReason.TOKEN_EXPIRED] only. A refused sign-in never held a connection, so nothing goes stale for it.
          */
-        val isLost: Boolean get() = reason == ConnectionFailureReason.CONNECTION_LOST
+        val isLost: Boolean
+            get() = reason == ConnectionFailureReason.CONNECTION_LOST || reason == ConnectionFailureReason.TOKEN_EXPIRED
+
+        /**
+         * The banner the stream list, Topology and clients screens show for a lost link: the reason for a lost connection, the frame 5 text of
+         * `Main.dc.html` for an expired token. Null when the link is not lost.
+         */
+        val lostBanner: String?
+            get() = when (reason) {
+                ConnectionFailureReason.CONNECTION_LOST -> reason
+                ConnectionFailureReason.TOKEN_EXPIRED -> ConnectionNotes.TOKEN_EXPIRED_BANNER
+                else -> null
+            }
     }
 }
 
@@ -54,7 +65,15 @@ object ConnectionFailureReason {
 
 /** Texts shown next to a connection; shared so core and screens cannot drift. */
 object ConnectionNotes {
-    /** M10-10 popup sentence under the chip row "Token expired" (frame 1, wording of Access.dc.html P12). STUB: the developer may keep these constants or move them, the tests pin the literals. */
+    /** The sentence the Access tabs show as their connection banner for an expired token (feature 23, Access.dc.html P12). */
+    const val TOKEN_EXPIRED_CLOSED: String = "The broker closed the connection because the token expired."
+
+    /** Main.dc.html frame 5: the banner of the stream list, Topology and clients for an expired token. */
+    const val TOKEN_EXPIRED_BANNER: String =
+        "Token expired. $TOKEN_EXPIRED_CLOSED The data below is the last that was read. " +
+            "Get a new token and update the password in the connection settings, then Retry."
+
+    /** M10-10 popup sentence under the chip row "Token expired" (frame 1, wording of Access.dc.html P12). */
     const val TOKEN_EXPIRED_DETAIL: String =
         "The broker closed the connection because the token expired. Get a new token and update the password in the connection settings, then Retry."
 

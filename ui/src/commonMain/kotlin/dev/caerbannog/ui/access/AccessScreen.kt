@@ -247,7 +247,7 @@ private fun WhoAmIBody(state: AccessState, events: AccessEvents, tab: AccessTab,
 /** The banners both tabs share (D2, M10-02b): one place, so the two tabs say the same things in the same words. */
 @Composable
 internal fun AccessBanners(connection: String?, refusal: String?, readError: String?, notEncrypted: String?, action: String?, onRetry: () -> Unit) {
-    connection?.let { LostConnectionBanner("$it. ${AccessTexts.CONNECTION_LOST_DETAIL}", action ?: AccessTexts.RETRY, onRetry, tag = "accessConnectionBanner") }
+    connection?.let { LostConnectionBanner(AccessTexts.accessConnectionBannerLine(it), action ?: AccessTexts.RETRY, onRetry, tag = "accessConnectionBanner") }
     refusal?.let { LostConnectionBanner("$it ${AccessTexts.CONNECTION_LOST_DETAIL}", action ?: AccessTexts.RETRY, onRetry, tag = "accessRefusalBanner") }
     readError?.let { LostConnectionBanner("$it ${AccessTexts.CONNECTION_LOST_DETAIL}", action ?: AccessTexts.RETRY, onRetry, tag = "accessReadErrorBanner") }
     notEncrypted?.let { NotEncryptedBanner(it) }

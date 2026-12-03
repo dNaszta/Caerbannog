@@ -1,6 +1,7 @@
 package dev.caerbannog.core.access
 
 import dev.caerbannog.core.connections.ActiveConnection
+import dev.caerbannog.core.connections.ConnectionFailureReason
 import dev.caerbannog.core.connections.ConnectionNotes
 import dev.caerbannog.core.connections.StreamSource
 import dev.caerbannog.core.streams.RefreshLoop
@@ -56,7 +57,8 @@ internal class AccessBanners {
     fun connectionLost(reason: String, hasData: Boolean) {
         if (hasData) {
             stale = true
-            connection = reason
+            // The Access tabs say the short sentence; the screen adds the rest (AccessTexts.accessConnectionBannerLine).
+            connection = if (reason == ConnectionFailureReason.TOKEN_EXPIRED) ConnectionNotes.TOKEN_EXPIRED_CLOSED else reason
             readError = null
         }
     }
@@ -86,6 +88,10 @@ internal suspend fun <T> askAccess(
     return when (result) {
         AccessResult.Unreachable -> {
             active.connectionLost(src)
+            null
+        }
+        AccessResult.TokenExpired -> {
+            active.tokenExpired(src)
             null
         }
         AccessResult.NotOffered -> {

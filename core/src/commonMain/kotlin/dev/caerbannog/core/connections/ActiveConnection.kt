@@ -118,7 +118,15 @@ class ActiveConnection(
             throw e
         }
         when (opened) {
-            is OpenResult.Failed -> finishIfCurrent(mine, LinkState.Failed(name, opened.reason))
+            is OpenResult.Failed -> {
+                val reason = try {
+                    refusalWording(name, opened.reason)
+                } catch (e: CancellationException) {
+                    abandon(mine, name)
+                    throw e
+                }
+                finishIfCurrent(mine, LinkState.Failed(name, reason))
+            }
             is OpenResult.Opened -> {
                 val keep = locked {
                     (generation == mine).also {
@@ -137,6 +145,11 @@ class ActiveConnection(
             }
         }
     }
+
+    // D-A (a): an expired token and a wrong one give the same 401, so a refusal of a token-shaped password says "Sign-in refused" (never "expired").
+    // Only the shape is tested, nothing is decoded and the gateway never sees the password.
+    private suspend fun refusalWording(name: String, reason: String): String =
+        if (reason == ConnectionFailureReason.CREDENTIALS_REFUSED && session.savedPasswordIsTokenShaped(name)) ConnectionFailureReason.SIGN_IN_REFUSED else reason
 
     // The one documented broad catch, at the boundary: nothing a gateway throws may escape Connect or leave it
     // stuck in Connecting. The message is dropped on purpose, it could carry a secret or a URL.
@@ -205,12 +218,16 @@ class ActiveConnection(
     }
 
     /**
-     * M10-10 (COMPILE-ONLY STUB, test developer): the mirror of [connectionLost] for a live connection the broker closed because its token
-     * expired. TO BUILD: if [source] is still current, the link becomes Failed(name, [ConnectionFailureReason.TOKEN_EXPIRED]), the held connection is
-     * closed once (`supersede` + `closeQuietly`), `heldSecret()` is null and the source is null; otherwise nothing. No permission check, no reconnect,
-     * the stored password is neither read, changed nor deleted. Call it from your own coroutine, never from an observer of [state].
+     * M10-10: the mirror of [connectionLost] for a live connection the broker closed because its token expired. If [source] is still the current
+     * one, the link becomes Failed([ConnectionFailureReason.TOKEN_EXPIRED]) and the held connection is closed once; otherwise nothing happens.
+     * No permission check, no reconnect, no re-login: the saved password (the token) is neither read, changed nor deleted, Retry reads it again.
+     * Call it from your own coroutine, never from an observer of [state].
      */
     fun tokenExpired(source: StreamSource) {
+        val old = locked {
+            if (_source.value === source) supersede(LinkState.Failed(_state.value.name.orEmpty(), ConnectionFailureReason.TOKEN_EXPIRED)) else null
+        }
+        old.closeQuietly()
     }
 
     private fun finishIfCurrent(mine: Long, next: LinkState) {

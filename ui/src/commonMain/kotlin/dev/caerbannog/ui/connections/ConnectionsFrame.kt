@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.caerbannog.core.connections.ConnectionsState
+import dev.caerbannog.core.connections.LinkState
 import dev.caerbannog.core.connections.permissionPill
 
 // The content area of docs/ux/Main.dc.html (the drawer and the app bar are the AppFrame's, M2-05b).
@@ -36,16 +37,17 @@ internal fun ConnectionsContent(
     modifier: Modifier = Modifier,
     /** The profile whose connection is up now, or null; the 3.x pill of a card shows only for it (F8). */
     connectedName: String? = null,
+    links: Map<String, LinkState> = emptyMap(),
 ) {
     BoxWithConstraints(modifier = modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
         if (maxWidth >= 340.dp + 24.dp + 480.dp) {
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                SavedProfilesList(state, onSelect, connectedName, Modifier.width(340.dp))
+                SavedProfilesList(state, onSelect, connectedName, Modifier.width(340.dp), links)
                 editPanel(Modifier.weight(1f))
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                SavedProfilesList(state, onSelect, connectedName, Modifier.fillMaxWidth().heightIn(max = 220.dp))
+                SavedProfilesList(state, onSelect, connectedName, Modifier.fillMaxWidth().heightIn(max = 220.dp), links)
                 editPanel(Modifier.weight(1f).fillMaxWidth())
             }
         }

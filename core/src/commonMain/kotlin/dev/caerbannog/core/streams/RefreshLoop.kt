@@ -93,6 +93,11 @@ internal class RefreshLoop(
             active.connectionLost(src)
             return null
         }
+        if (result == CatalogResult.TokenExpired) {
+            // M10-10: the mirror of the lost connection, for a connection the broker closed because its token expired.
+            active.tokenExpired(src)
+            return null
+        }
         return result
     }
 }

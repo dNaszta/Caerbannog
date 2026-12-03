@@ -39,6 +39,8 @@ object SecretGuard {
         Regex("(password|secret|token)=", RegexOption.IGNORE_CASE),
     )
 
+    private val tokenShape = Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")
+
     private val connectionFields: List<String> = listOf(
         "name", "user", "vhost", "node", "state", "protocol", "peer_host", "peer_port", "connected_at", "channels", "auth_mechanism", "ssl",
         "user_provided_name",
@@ -49,6 +51,12 @@ object SecretGuard {
     private val consumerFields: List<String> = listOf("consumer_tag", "active", "prefetch_count")
     private val consumerQueue: List<String> = listOf("name", "vhost")
     private val consumerChannel: List<String> = listOf("name", "number", "connection_name", "user")
+
+    /**
+     * True when the whole of [value] has the JWT shape (`eyJ` part, dot, part, dot, part). A shape test only, nothing is decoded (AQ3), and it
+     * is stricter than the redaction scan: it is used to choose the wording of a refused sign-in (M10-10), not to hide text.
+     */
+    fun isTokenShaped(value: String): Boolean = tokenShape.matches(value.trim())
 
     /** Hides [value] whole when it matches a shape or holds [heldSecret]; see the class comment. */
     fun redact(value: String, heldSecret: String? = null): GuardedText =

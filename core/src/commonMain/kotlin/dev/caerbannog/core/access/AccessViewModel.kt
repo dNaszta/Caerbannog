@@ -144,7 +144,7 @@ class AccessViewModel(
         link = newLink
         source = newSource
         loop.cancel()
-        if (newLink is LinkState.Failed && newLink.reason == ConnectionFailureReason.CONNECTION_LOST) {
+        if (newLink is LinkState.Failed && newLink.isLost) {
             // D2: the data of the last read stays, marked stale, with the banner.
             banners.connectionLost(newLink.reason, hasData = who != null)
         } else {
@@ -273,11 +273,12 @@ class AccessViewModel(
                 AccessScreen.Loading -> AccessTexts.LOADING
                 AccessScreen.Locked -> AccessTexts.LOCKED_TITLE
                 AccessScreen.Loaded -> null
-                is AccessScreen.Failed -> failure?.message ?: screen.reason
+                is AccessScreen.Failed -> failure?.message ?: AccessTexts.connectFailureMessage(screen.reason)
             },
             detail = when {
                 screen is AccessScreen.Locked -> AccessTexts.LOCKED_DETAIL
                 screen is AccessScreen.Failed && failure != null -> AccessTexts.brokerText(screen.reason).takeIf { screen.reason != failure?.message }
+                screen is AccessScreen.Failed && link is LinkState.Failed -> AccessTexts.connectFailureDetail(link.reason)
                 else -> null
             },
             readOnlyNote = if (loaded || screen is AccessScreen.Loading) AccessTexts.READ_ONLY_NOTE else null,
