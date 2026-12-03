@@ -24,7 +24,7 @@ Spec "Access view (M10)", "MCP evaluation" (architect 2026-11-25; owner confirme
 4. **The three tools never write.** The gateway has only GET calls; each tool test asserts the request log of the fake or the HTTP stub has GETs only, and for `check_access` that a second user's permissions are read at most with `permissionsOf` (two GETs), nothing else.
 5. **The tool list scenario of `14` was incomplete.** It lacked the Shovel and connection-close denials; two lines are added to `14_mcp_server.feature` (same step texts as in `25`, one implementation in `McpSteps`: a name check that fails on any tool whose name contains `shovel` other than `caerbannog_list_shovels`, `close`, `delete`, `purge`, `ack`, `consume`, `get_message`, `create_user`, `set_permission`, `set_tag`, `add_`, `remove_`, and the old `read_queue`).
 6. **`@needs-spike` on the queue/stream scenario was stale**: S-G and S-Q are measured. The scenario is split: queue (feature `25`, existing) and stream (new).
-7. **`caerbannog_list_mqtt_clients` (M6) stays unguarded** until `M10-07c` has the owner's word. `caerbannog_list_clients` returns MQTT clients from the guarded connection records, never from `MqttCatalog`.
+7. **`caerbannog_list_mqtt_clients` (M6) is guarded by `M10-07c`** (requested by the owner 2026-12-03, briefed; until it is merged the tool stays unguarded). `caerbannog_list_clients` returns MQTT clients from the guarded connection records, never from `MqttCatalog`.
 
 ## Tool contracts
 
