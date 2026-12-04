@@ -1,0 +1,6 @@
+{
+  "request": "GET /api/queues/%2F (basic auth, headers recorded)",
+  "status": 401,
+  "body": "{\"error\":\"not_authorized\",\"reason\":\"Not_Authorized\"}",
+  "headers": "allow=HEAD, GET, OPTIONS; cache-control=public, max-age=0, must-revalidate; content-length=52; content-security-policy=script-src 'self'; object-src 'self'; base-uri 'none'; content-type=application/json; server=Cowboy; vary=origin, accept-encoding"
+}
