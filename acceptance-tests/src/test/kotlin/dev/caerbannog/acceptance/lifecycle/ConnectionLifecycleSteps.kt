@@ -54,6 +54,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
@@ -739,6 +740,7 @@ class ConnectionLifecycleSteps {
     @Given("the connection {string} holds a token as its password and is connected")
     fun theConnectionHoldsATokenAndIsConnected(name: String) {
         secretStore.store(name, token)
+        gateway.setHeldSecret(name, token) // part 2: the held copy in memory decides the words of a mid-session refusal (the part 1 scenarios never read it)
         connectAndShowData(name)
     }
 
@@ -863,6 +865,83 @@ class ConnectionLifecycleSteps {
         val leaked = (0..token.length - window).map { token.substring(it, it + window) }.filter { it in everything }
         assertEquals(emptyList<String>(), leaked, "parts of the token found in what the chip, the popup and the state show: $everything")
         assertFalse(everything.contains("eyJ"), "a token shape appears in: $everything")
+    }
+
+    // --- M10-10 part 2: a bare mid-session 401 (spike S-L2, decision D-B) ---
+
+    @Given("the connection {string} holds a password that is not token-shaped and is connected")
+    fun theConnectionHoldsAPlainPasswordAndIsConnected(name: String) {
+        secretStore.store(name, PASSWORD)
+        gateway.setHeldSecret(name, PASSWORD)
+        connectAndShowData(name)
+    }
+
+    // The fake answers the typed SignInRefused (the 401 Not_Authorized of a refused credential) on every data call; the next refresh turns it into the link state.
+    @When("the broker refuses a data call with 401 Not_Authorized")
+    fun theBrokerRefusesADataCall() {
+        gateway.refuseSignIn(lastName)
+        pass(5_000)
+    }
+
+    // The permission refusals keep their bodies and their typed results: `Not administrator user` is NotAuthorised on a call, `Not management user` is a missing management tag.
+    @When("the broker answers a data call with the 401 {string}")
+    fun theBrokerAnswersADataCallWithThe401(reason: String) {
+        when (reason) {
+            "Not administrator user" -> gateway.catalogOf(lastName).failCall("listStreams", CatalogResult.NotAuthorised)
+            "Not management user" -> gateway.noManagementTag(lastName)
+            else -> error("Unknown refusal reason in a scenario: '$reason'")
+        }
+        pass(5_000)
+    }
+
+    @Then("the last data stays on screen marked as stale with the reason {string}")
+    fun theLastDataStaysStaleWithTheReason(reason: String) {
+        val shown = list().state.value
+        assertEquals(listOf("orders-events"), shown.rows.map { it.name }, "rows must stay; screen ${shown.screen}")
+        assertTrue(shown.stale, "the rows must be marked stale")
+        assertNotEquals(StreamListScreen.CannotReadStatistics, shown.screen, "a refused sign-in is not a missing permission")
+        val banner = shown.banner.orEmpty()
+        assertTrue(banner.startsWith(reason), "banner: $banner")
+        assertFalse(banner.contains("Token expired"), "banner: $banner")
+        assertEquals(emptyList<String>(), secretStore.deleteCalls, "the saved password stays in the keychain where the user put it")
+    }
+
+    @Then("Retry is offered")
+    fun retryIsOffered() {
+        settle()
+        assertEquals(RowAction.Retry, currentRow().action, "the app bar offers Retry")
+    }
+
+    @Then("no automatic reconnect happens")
+    fun noAutomaticReconnectHappens() {
+        val opens = gateway.openCalls.size
+        pass(10 * 60_000L)
+        assertEquals(opens, gateway.openCalls.size, "the gateway was asked to open again: ${gateway.log}")
+        assertEquals("Failed", phase(active.stateOf(lastName)), "the link stays failed until Retry")
+    }
+
+    @Then("no further refresh request is sent while the sign-in is refused")
+    fun noFurtherRefreshWhileRefused() {
+        assertEquals("Failed", phase(active.stateOf(lastName)), "precondition: the link is Failed")
+        val catalog = gateway.catalogOf(lastName)
+        val asked = catalog.calls.size
+        pass(10 * 60_000L)
+        assertEquals(asked, catalog.calls.size, "requests after the sign-in was refused: ${catalog.calls}")
+    }
+
+    @Then("the stream list says it cannot read the statistics")
+    fun theStreamListCannotRead() {
+        assertEquals(StreamListScreen.CannotReadStatistics, list().state.value.screen, "a missing permission keeps its own screen")
+    }
+
+    @When("I look at the stream list banner")
+    fun iLookAtTheStreamListBanner() {
+        // Precondition, so the security check looks at the state that is the subject of it (a mid-session refusal that moved the link to Failed with the rows stale).
+        assertEquals("Failed", phase(active.stateOf(lastName)), "precondition: the refusal moved the link to Failed")
+        assertTrue(list().state.value.stale, "precondition: the rows are stale")
+        val shown = list().state.value
+        seenText += listOfNotNull(shown.banner, shown.message, shown.action)
+        seenText += shown.toString()
     }
 
     @Given("I saved a new password for {string}")
