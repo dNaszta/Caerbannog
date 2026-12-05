@@ -12,8 +12,9 @@ internal object ManagementErrors {
     /** The 401 body is one small object; far below the reader's failure point near 10,000. */
     private const val MAX_ERROR_BODY_DEPTH = 64
 
+    // M10-10 part 2 (STUB, p2-1): [body] is not used yet; a 401 whose reason is exactly `Not_Authorized` must become CatalogResult.SignInRefused.
     /** [on404] says what a 404 means for this call (the plugin probe: PluginMissing; a single stream: NotFound). */
-    fun map(status: Int, on404: CatalogResult.Failure): CatalogResult.Failure = when (status) {
+    fun map(status: Int, body: String, on404: CatalogResult.Failure): CatalogResult.Failure = when (status) {
         400 -> CatalogResult.BadPaging
         401, 403 -> CatalogResult.NotAuthorised
         404 -> on404

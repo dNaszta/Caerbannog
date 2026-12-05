@@ -64,7 +64,7 @@ internal class ManagementTopologyCatalog(
     private suspend fun <T> call(url: String, on404: CatalogResult.Failure, parse: (String) -> CatalogResult<T>): CatalogResult<T> =
         when (val reply = http.get(url)) {
             is ManagementReply.Response ->
-                if (reply.status == 200) parse(reply.body) else ManagementErrors.map(reply.status, on404)
+                if (reply.status == 200) parse(reply.body) else ManagementErrors.map(reply.status, reply.body, on404)
             ManagementReply.Unreachable, ManagementReply.CertificateRejected, ManagementReply.NoTlsAnswer -> CatalogResult.Unreachable
         }
 

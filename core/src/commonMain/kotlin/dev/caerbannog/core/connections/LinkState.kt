@@ -23,6 +23,10 @@ sealed interface LinkState {
         val isLost: Boolean
             get() = reason == ConnectionFailureReason.CONNECTION_LOST || reason == ConnectionFailureReason.TOKEN_EXPIRED
 
+        /** M10-10 part 2 (STUB, p2-2): the widened predicate; today the same as [isLost]. It must also be true for SIGN_IN_REFUSED and CREDENTIALS_REFUSED. */
+        val keepsRowsStale: Boolean
+            get() = isLost
+
         /**
          * The banner the stream list, Topology and clients screens show for a lost link: the reason for a lost connection, the frame 5 text of
          * `Main.dc.html` for an expired token. Null when the link is not lost.

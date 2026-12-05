@@ -39,7 +39,7 @@ internal class ManagementStreamCatalog(
      */
     override suspend fun superStreams(vhost: String): CatalogResult<List<SuperStreamLayout>> {
         val exchanges = when (val reply = http.get(requests.exchanges(vhost))) {
-            is ManagementReply.Response -> if (reply.status == 200) reply.body else return ManagementErrors.map(reply.status, CatalogResult.Unexpected)
+            is ManagementReply.Response -> if (reply.status == 200) reply.body else return ManagementErrors.map(reply.status, reply.body, CatalogResult.Unexpected)
             ManagementReply.Unreachable, ManagementReply.CertificateRejected, ManagementReply.NoTlsAnswer -> return CatalogResult.Unreachable
         }
         when (val any = ManagementJson.hasSuperStreamExchange(exchanges)) {
@@ -58,7 +58,7 @@ internal class ManagementStreamCatalog(
             // The plugin probe would be a 401 as well for this user, so the plugin stays UNKNOWN.
             return CatalogResult.Success(Capabilities(PluginStatus.UNKNOWN, Visibility.NONE))
         }
-        if (whoami.status != 200) return ManagementErrors.map(whoami.status, CatalogResult.Unexpected)
+        if (whoami.status != 200) return ManagementErrors.map(whoami.status, whoami.body, CatalogResult.Unexpected)
         val tags = when (val parsed = ManagementJson.parseWhoamiTags(whoami.body)) {
             is CatalogResult.Success -> parsed.value
             is CatalogResult.Failure -> return parsed
@@ -90,7 +90,7 @@ internal class ManagementStreamCatalog(
     private suspend fun <T> call(url: String, on404: CatalogResult.Failure, parse: (String) -> CatalogResult<T>): CatalogResult<T> =
         when (val reply = http.get(url)) {
             is ManagementReply.Response ->
-                if (reply.status == 200) parse(reply.body) else ManagementErrors.map(reply.status, on404)
+                if (reply.status == 200) parse(reply.body) else ManagementErrors.map(reply.status, reply.body, on404)
             ManagementReply.Unreachable, ManagementReply.CertificateRejected, ManagementReply.NoTlsAnswer -> CatalogResult.Unreachable
         }
 }

@@ -230,6 +230,12 @@ class ActiveConnection(
         old.closeQuietly()
     }
 
+    /**
+     * M10-10 part 2 (STUB, p2-2): the mirror of [tokenExpired] for a data call the broker answered with the 401 `Not_Authorized` (a credential it refused). Not built yet.
+     */
+    fun signInRefused(source: StreamSource) {
+    }
+
     private fun finishIfCurrent(mine: Long, next: LinkState) {
         locked { if (generation == mine) _state.value = next }
     }

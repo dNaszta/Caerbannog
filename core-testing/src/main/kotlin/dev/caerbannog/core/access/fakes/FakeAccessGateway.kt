@@ -80,6 +80,9 @@ class FakeAccessGateway : AccessGateway {
     /** M10-10: the broker closed the connection with `credential expired` (code 320): every call is [AccessResult.TokenExpired]. */
     @Volatile var tokenExpired: Boolean = false
 
+    /** M10-10 part 2: the broker refuses the credential mid-session (401 `Not_Authorized`): every call is [AccessResult.SignInRefused]. Not [refusesSignIn] (that is a bare NotAuthorised). */
+    @Volatile var signInRefused: Boolean = false
+
     /** When set, `whoami` answers this instead of the user (for example `Unexpected("HTTP 500")`). */
     @Volatile var whoamiFailure: AccessResult<WhoAmI>? = null
 
@@ -438,6 +441,7 @@ class FakeAccessGateway : AccessGateway {
         notOffered -> AccessResult.NotOffered
         unreachable -> AccessResult.Unreachable
         tokenExpired -> AccessResult.TokenExpired
+        signInRefused -> AccessResult.SignInRefused
         !hasManagementTag -> AccessResult.NoManagementTag
         refusesSignIn -> AccessResult.NotAuthorised
         else -> null

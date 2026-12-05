@@ -61,6 +61,9 @@ class FakeStreamCatalog : StreamCatalog {
     /** M10-10: true: every call answers [CatalogResult.TokenExpired] (the broker closed the connection with `credential expired`, code 320). */
     @Volatile var tokenExpired: Boolean = false
 
+    /** M10-10 part 2: true: every call answers [CatalogResult.SignInRefused] (the 401 `Not_Authorized` of a credential the broker refused mid-session; never TokenExpired). Checked after [tokenExpired]. */
+    @Volatile var signInRefused: Boolean = false
+
     /**
      * Names of the calls in order: "listStreams", "streamDetail", "publishers", "publisherCounts", "consumers", "superStreams", "capabilities".
      * Safe to read while calls are being recorded: iterating it (count, filter, a loop) works on a snapshot and never throws.
@@ -154,6 +157,7 @@ class FakeStreamCatalog : StreamCatalog {
         return when {
             unreachable -> CatalogResult.Unreachable
             tokenExpired -> CatalogResult.TokenExpired
+            signInRefused -> CatalogResult.SignInRefused
             visibility == Visibility.NONE -> CatalogResult.NotAuthorised
             else -> callFailures[call]
         }
@@ -236,6 +240,7 @@ class FakeStreamCatalog : StreamCatalog {
         calls += "capabilities"
         if (unreachable) return CatalogResult.Unreachable
         if (tokenExpired) return CatalogResult.TokenExpired
+        if (signInRefused) return CatalogResult.SignInRefused
         callFailures["capabilities"]?.let { return it }
         val plugin = when {
             visibility == Visibility.NONE -> PluginStatus.UNKNOWN // the detection call is a 401 for a user without the tag

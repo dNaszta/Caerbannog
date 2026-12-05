@@ -142,6 +142,7 @@ internal class ManagementAccessGateway(
         CatalogResult.NotFound -> AccessResult.NotFound
         CatalogResult.Unreachable -> AccessResult.Unreachable
         CatalogResult.TokenExpired -> AccessResult.TokenExpired
+        CatalogResult.SignInRefused -> AccessResult.SignInRefused
         CatalogResult.BadPaging, CatalogResult.Unexpected -> AccessResult.Unexpected(NOT_UNDERSTOOD)
     }
 
@@ -162,6 +163,7 @@ internal class ManagementAccessGateway(
         AccessResult.NotAuthorised -> AccessResult.NotAuthorised
         AccessResult.Unreachable -> AccessResult.Unreachable
         AccessResult.TokenExpired -> AccessResult.TokenExpired
+        AccessResult.SignInRefused -> AccessResult.SignInRefused
         is AccessResult.Unexpected -> AccessResult.Unexpected(reason)
         AccessResult.NotFound -> AccessResult.NotFound
         AccessResult.NotOffered -> AccessResult.NotOffered

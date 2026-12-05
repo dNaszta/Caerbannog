@@ -130,6 +130,9 @@ sealed interface AccessResult<out T> {
     /** M10-10: the broker closed the connection because its token expired (`credential expired`): `askAccess` turns it into `ActiveConnection.tokenExpired`. */
     data object TokenExpired : AccessResult<Nothing>
 
+    /** M10-10 part 2 (STUB, p2-1): the 401 `Not_Authorized` of a credential the broker refused mid-session; `askAccess` turns it into `ActiveConnection.signInRefused`. */
+    data object SignInRefused : AccessResult<Nothing>
+
     data class Unexpected(val reason: String) : AccessResult<Nothing>
 
     /** M10-03: 404 for the asked user. It is how a token user answers (M10-00, S-B); the Permissions tab shows the token text, never an error. */

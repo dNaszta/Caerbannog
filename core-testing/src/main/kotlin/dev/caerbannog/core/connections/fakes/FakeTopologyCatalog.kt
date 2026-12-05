@@ -67,6 +67,9 @@ class FakeTopologyCatalog : TopologyCatalog {
     /** M10-10: true: every call answers [CatalogResult.TokenExpired] (the broker closed the connection with `credential expired`). */
     @Volatile var tokenExpired: Boolean = false
 
+    /** M10-10 part 2: true: every call answers [CatalogResult.SignInRefused] (a credential the broker refused mid-session). Checked after [tokenExpired]. */
+    @Volatile var signInRefused: Boolean = false
+
     /** Names of the calls in order: "vhosts", "queues", "exchanges", "bindings", "queueDetail", "queueDeclarations", "policies", "operatorPolicies". */
     val calls: MutableList<String> = Collections.synchronizedList(ArrayList())
 
@@ -205,6 +208,7 @@ class FakeTopologyCatalog : TopologyCatalog {
         return when {
             unreachable -> CatalogResult.Unreachable
             tokenExpired -> CatalogResult.TokenExpired
+            signInRefused -> CatalogResult.SignInRefused
             !hasManagementTag -> CatalogResult.NotAuthorised
             vhost != null && (vhost !in vhosts || permittedVhosts?.let { vhost !in it } == true) -> CatalogResult.NotFound
             else -> callFailures[call]

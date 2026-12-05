@@ -50,6 +50,7 @@ suspend fun readConnectionPages(
             AccessResult.NotAuthorised -> return ConnectionPages.Failed(AccessResult.NotAuthorised)
             AccessResult.Unreachable -> return ConnectionPages.Failed(AccessResult.Unreachable)
             AccessResult.TokenExpired -> return ConnectionPages.Failed(AccessResult.TokenExpired)
+            AccessResult.SignInRefused -> return ConnectionPages.Failed(AccessResult.SignInRefused)
             AccessResult.NotFound -> return ConnectionPages.Failed(AccessResult.NotFound)
             AccessResult.NotOffered -> return ConnectionPages.Failed(AccessResult.NotOffered)
             is AccessResult.Unexpected -> return ConnectionPages.Failed(answer)

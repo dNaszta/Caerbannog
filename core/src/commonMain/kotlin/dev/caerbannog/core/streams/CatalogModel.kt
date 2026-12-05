@@ -117,6 +117,12 @@ sealed interface CatalogResult<out T> {
      */
     data object TokenExpired : Failure
 
+    /**
+     * M10-10 part 2 (STUB, p2-1): a 401 whose reason is exactly `Not_Authorized`: the broker refused the credential (wrong, bad signature or expired token, S-L2: the app cannot
+     * tell which). The refresh loop turns it into `ActiveConnection.signInRefused`. Never `TokenExpired`.
+     */
+    data object SignInRefused : Failure
+
     /** A status or body this app does not understand. */
     data object Unexpected : Failure
 }
