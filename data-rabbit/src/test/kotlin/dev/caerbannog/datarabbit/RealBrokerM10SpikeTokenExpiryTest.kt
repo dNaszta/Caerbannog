@@ -234,7 +234,7 @@ class RealBrokerM10SpikeTokenExpiryTest {
             note("Q1", "after expiry $queues with the expired token: $a")
             val appStatus = runBlocking { rig.get(requests.queues("/", 1)) }
             note("Q1", "the app's ManagementHttp after expiry: " + ((appStatus as? ManagementReply.Response)?.let { "Response(${it.status}, ${it.body.replace(Regex("\\s+"), " ")})" } ?: appStatus.toString()) +
-                "; ManagementErrors.map(401) = ${ManagementErrors.map(401, dev.caerbannog.core.streams.CatalogResult.Unexpected)}")
+                "; ManagementErrors.map(401) = ${ManagementErrors.map(401, (appStatus as? ManagementReply.Response)?.body.orEmpty(), dev.caerbannog.core.streams.CatalogResult.Unexpected)}")
 
             val matrix = LinkedHashMap<String, Raw>()
             matrix["a expired token (the one above, same call)"] = a
