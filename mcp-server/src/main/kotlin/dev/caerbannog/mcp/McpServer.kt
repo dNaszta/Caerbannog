@@ -59,6 +59,9 @@ import java.io.InputStreamReader
 import java.io.PrintStream
 
 /** A request is a small JSON-RPC envelope; far below the reader's failure point near 10,000. */
+// M10-10 part 2: a refused credential (expired token and wrong password look the same to the broker); no token claim, no broker body.
+private const val SIGN_IN_REFUSED_TEXT = "Sign-in refused"
+
 private const val MAX_REQUEST_DEPTH = 64
 
 /** Written as a constant: the encoder drops null fields, but JSON-RPC 2.0 wants `"id":null` when the id cannot be read. */
@@ -601,6 +604,9 @@ class McpServer(
             is CatalogResult.Unreachable -> {
                 McpCallToolResult(listOf(McpContent(text = "Broker unreachable")), isError = true)
             }
+            is CatalogResult.SignInRefused -> {
+                McpCallToolResult(listOf(McpContent(text = SIGN_IN_REFUSED_TEXT)), isError = true)
+            }
             else -> {
                 McpCallToolResult(listOf(McpContent(text = "Failed to list streams: $result")), isError = true)
             }
@@ -671,6 +677,9 @@ class McpServer(
                 }
                 McpCallToolResult(listOf(McpContent(text = json.encodeToString(array))))
             }
+            is CatalogResult.SignInRefused -> {
+                McpCallToolResult(listOf(McpContent(text = SIGN_IN_REFUSED_TEXT)), isError = true)
+            }
             else -> {
                 McpCallToolResult(listOf(McpContent(text = "Failed to list queues: $result")), isError = true)
             }
@@ -704,6 +713,9 @@ class McpServer(
                 }
                 McpCallToolResult(listOf(McpContent(text = json.encodeToString(array))))
             }
+            is CatalogResult.SignInRefused -> {
+                McpCallToolResult(listOf(McpContent(text = SIGN_IN_REFUSED_TEXT)), isError = true)
+            }
             else -> {
                 McpCallToolResult(listOf(McpContent(text = "Failed to list exchanges: $result")), isError = true)
             }
@@ -733,6 +745,9 @@ class McpServer(
                     }
                 }
                 McpCallToolResult(listOf(McpContent(text = json.encodeToString(array))))
+            }
+            is CatalogResult.SignInRefused -> {
+                McpCallToolResult(listOf(McpContent(text = SIGN_IN_REFUSED_TEXT)), isError = true)
             }
             else -> {
                 McpCallToolResult(listOf(McpContent(text = "Failed to list bindings: $result")), isError = true)
@@ -1079,6 +1094,7 @@ class McpServer(
                 listOf(McpContent(text = "Broker unreachable while listing MQTT clients")),
                 isError = true,
             )
+            CatalogResult.SignInRefused -> McpCallToolResult(listOf(McpContent(text = SIGN_IN_REFUSED_TEXT)), isError = true)
             else -> McpCallToolResult(
                 listOf(McpContent(text = "Failed to list MQTT clients: $result")),
                 isError = true,

@@ -76,7 +76,7 @@ object SignInPresenter {
             OAuthPlugin.NotLoaded -> Triple(PluginLine.NotLoaded, SignInTexts.PLUGIN_NOT_LOADED, SignInTexts.PLUGIN_NOT_LOADED_DETAIL)
         }
         null -> unknown(PluginUnknown.NoTag)
-        AccessResult.NotAuthorised, AccessResult.NoManagementTag, AccessResult.NotFound, AccessResult.Unreachable, AccessResult.TokenExpired, AccessResult.NotOffered ->
+        AccessResult.NotAuthorised, AccessResult.NoManagementTag, AccessResult.NotFound, AccessResult.Unreachable, AccessResult.TokenExpired, AccessResult.SignInRefused, AccessResult.NotOffered ->
             unknown(PluginUnknown.NotReadable)
         is AccessResult.Unexpected -> unknown(PluginUnknown.Starting)
     }

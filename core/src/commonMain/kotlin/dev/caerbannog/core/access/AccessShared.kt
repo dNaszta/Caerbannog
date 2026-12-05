@@ -58,7 +58,12 @@ internal class AccessBanners {
         if (hasData) {
             stale = true
             // The Access tabs say the short sentence; the screen adds the rest (AccessTexts.accessConnectionBannerLine).
-            connection = if (reason == ConnectionFailureReason.TOKEN_EXPIRED) ConnectionNotes.TOKEN_EXPIRED_CLOSED else reason
+            connection = when (reason) {
+                ConnectionFailureReason.TOKEN_EXPIRED -> ConnectionNotes.TOKEN_EXPIRED_CLOSED
+                // The hint lives in the state banner: the drawn line (accessConnectionBannerLine) leaves any other text unchanged.
+                ConnectionFailureReason.SIGN_IN_REFUSED -> "$reason. ${ConnectionNotes.SIGN_IN_REFUSED_DETAIL}"
+                else -> reason
+            }
             readError = null
         }
     }
@@ -92,6 +97,10 @@ internal suspend fun <T> askAccess(
         }
         AccessResult.TokenExpired -> {
             active.tokenExpired(src)
+            null
+        }
+        AccessResult.SignInRefused -> {
+            active.signInRefused(src)
             null
         }
         AccessResult.NotOffered -> {

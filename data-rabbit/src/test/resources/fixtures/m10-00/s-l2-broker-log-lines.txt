@@ -1,0 +1,14 @@
+2026-12-04 14:54:45.884032+00:00 [info] <0.209.0> Running boot step rabbit_stream_queue defined by app rabbit
+2026-12-04 14:54:45.884533+00:00 [info] <0.209.0> Running boot step rabbit_stream_coordinator defined by app rabbit
+2026-12-04 14:54:45.911626+00:00 [info] <0.911.0> Recovering 0 queues of type rabbit_stream_queue took 0ms
+2026-12-04 14:54:46.029787+00:00 [info] <0.981.0> started Stream TCP listener on [::]:5552
+2026-12-04 14:54:46.113495+00:00 [info] <0.954.0> * rabbitmq_stream_management
+2026-12-04 14:54:46.113495+00:00 [info] <0.954.0> * rabbitmq_stream
+2026-12-04 14:54:46.410295+00:00 [notice] <0.1128.0> rabbit_stream_coordinator: candidate -> leader in term: 1 machine version: 9, last applied 0
+2026-12-04 14:54:46.410450+00:00 [info] <0.1122.0> ra: started cluster rabbit_stream_coordinator with 1 servers. 0 servers failed to start: []. Leader: {rabbit_stream_coordinator,rabbit@3060e6aee53f}
+2026-12-04 14:54:46.415870+00:00 [info] <0.1132.0> rabbit_stream_coordinator: started writer __l2-st-daa59ae5_1796396086402557596 on rabbit@3060e6aee53f in 1
+2026-12-04 14:54:46.415864+00:00 [info] <0.1133.0> Stream: __l2-st-daa59ae5_1796396086402557596 will use /var/lib/rabbitmq/mnesia/rabbit@3060e6aee53f/stream/__l2-st-daa59ae5_1796396086402557596 for osiris log data directory
+2026-12-04 14:55:11.564008+00:00 [info] <0.1152.0> Forcing stream connection <0.1152.0> closing because token expired
+2026-12-04 14:55:11.579152+00:00 [info] <0.1161.0> Forcing stream connection <0.1161.0> closing because token expired
+2026-12-04 14:55:11.641095+00:00 [info] <0.1168.0> Forcing stream connection <0.1168.0> closing because token expired
+2026-12-04 14:55:11.647110+00:00 [info] <0.1174.0> Forcing stream connection <0.1174.0> closing because token expired

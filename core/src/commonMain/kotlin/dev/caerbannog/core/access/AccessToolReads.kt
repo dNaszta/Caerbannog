@@ -486,6 +486,7 @@ class AccessToolReads(private val access: AccessGateway, private val matcher: Ac
 internal fun AccessResult<*>.asToolState(): AccessToolResult<Nothing> = when (this) {
     AccessResult.NotOffered -> AccessToolResult.NotOffered
     AccessResult.NoManagementTag -> AccessToolResult.NoManagementTag
-    AccessResult.NotAuthorised -> AccessToolResult.Refused
-    is AccessResult.Loaded, AccessResult.Unreachable, AccessResult.TokenExpired, AccessResult.NotFound, is AccessResult.Unexpected -> AccessToolResult.Unreadable
+    // A headless call has no history: a refused credential (token or password, nothing tells which) is a refusal, never an expiry claim.
+    AccessResult.NotAuthorised, AccessResult.SignInRefused, AccessResult.TokenExpired -> AccessToolResult.Refused
+    is AccessResult.Loaded, AccessResult.Unreachable, AccessResult.NotFound, is AccessResult.Unexpected -> AccessToolResult.Unreadable
 }

@@ -1,0 +1,12 @@
+token admin: status=200 is_internal_user=false tags=["administrator"] body-keys=is_internal_user,name,tags shaped=true
+token management: status=200 is_internal_user=false tags=["management"] body-keys=is_internal_user,name,tags shaped=true
+token monitoring: status=200 is_internal_user=false tags=["monitoring"] body-keys=is_internal_user,name,tags shaped=true
+token no tag: status=401 is_internal_user=<absent> tags=<absent> body-keys=error,reason shaped=true
+token multi-tag: status=200 is_internal_user=false tags=["administrator","monitoring"] body-keys=is_internal_user,name,tags shaped=true
+token client_id only (no sub): status=200 is_internal_user=false tags=["administrator"] body-keys=is_internal_user,name,tags shaped=true
+internal tag='administrator': status=200 is_internal_user=true body=keys is_internal_user,name,tags
+internal tag='management': status=200 is_internal_user=true body=keys is_internal_user,name,tags
+internal tag='monitoring': status=200 is_internal_user=true body=keys is_internal_user,name,tags
+internal tag='': status=401 is_internal_user=<absent> body={"error":"not_authorised","reason":"Not management user"}
+internal user with a JWT-shaped password (created 201): whoami status=200 is_internal_user=true; SecretGuard.isTokenShaped(password)=true
+text that is not a JWT as password: 401 {"error":"not_authorized","reason":"Not_Authorized"}

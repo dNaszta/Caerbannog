@@ -144,7 +144,7 @@ class AccessViewModel(
         link = newLink
         source = newSource
         loop.cancel()
-        if (newLink is LinkState.Failed && newLink.isLost) {
+        if (newLink is LinkState.Failed && newLink.keepsRowsStale) {
             // D2: the data of the last read stays, marked stale, with the banner.
             banners.connectionLost(newLink.reason, hasData = who != null)
         } else {

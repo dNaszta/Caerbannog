@@ -1,5 +1,6 @@
 package dev.caerbannog.core.connections
 
+import dev.caerbannog.core.access.SecretGuard
 import dev.caerbannog.core.migrate3x.GuardedDefinitionsSource
 import dev.caerbannog.core.migrate3x.GuardedThreeXReads
 import dev.caerbannog.core.migrate3x.LiveDefinitionsSource
@@ -226,6 +227,25 @@ class ActiveConnection(
     fun tokenExpired(source: StreamSource) {
         val old = locked {
             if (_source.value === source) supersede(LinkState.Failed(_state.value.name.orEmpty(), ConnectionFailureReason.TOKEN_EXPIRED)) else null
+        }
+        old.closeQuietly()
+    }
+
+    /**
+     * M10-10 part 2: the mirror of [tokenExpired] for a data call the broker answered with the 401 `Not_Authorized` (a credential it refused;
+     * an expired token looks exactly like a wrong password, S-L2). If [source] is still current, the link becomes Failed and the held connection is
+     * closed once; otherwise nothing happens. The reason comes from the held secret in memory: token-shaped gives SIGN_IN_REFUSED (with the hint),
+     * anything else CREDENTIALS_REFUSED. No reconnect, no re-login, no keychain read. Call it from your own coroutine, never from an observer of [state].
+     */
+    fun signInRefused(source: StreamSource) {
+        val old = locked {
+            if (_source.value === source) {
+                val tokenShaped = held?.heldSecret()?.let(SecretGuard::isTokenShaped) ?: false
+                val reason = if (tokenShaped) ConnectionFailureReason.SIGN_IN_REFUSED else ConnectionFailureReason.CREDENTIALS_REFUSED
+                supersede(LinkState.Failed(_state.value.name.orEmpty(), reason))
+            } else {
+                null
+            }
         }
         old.closeQuietly()
     }

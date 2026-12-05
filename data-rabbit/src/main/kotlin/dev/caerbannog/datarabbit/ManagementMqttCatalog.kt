@@ -18,7 +18,7 @@ internal class ManagementMqttCatalog(
     override suspend fun listClients(vhost: String?): CatalogResult<List<MqttClientRow>> {
         val connReply = http.get(requests.connections())
         val connBody = when (connReply) {
-            is ManagementReply.Response -> if (connReply.status == 200) connReply.body else return ManagementErrors.map(connReply.status, CatalogResult.Unexpected)
+            is ManagementReply.Response -> if (connReply.status == 200) connReply.body else return ManagementErrors.map(connReply.status, connReply.body, CatalogResult.Unexpected)
             ManagementReply.Unreachable, ManagementReply.CertificateRejected, ManagementReply.NoTlsAnswer -> return CatalogResult.Unreachable
         }
 

@@ -1,0 +1,6 @@
+{
+  "request": "GET /api/whoami (basic auth, headers recorded)",
+  "status": 401,
+  "body": "{\"error\":\"not_authorised\",\"reason\":\"Not management user\"}",
+  "headers": "allow=HEAD, GET, OPTIONS; cache-control=public, max-age=0, must-revalidate; content-length=57; content-security-policy=script-src 'self'; object-src 'self'; base-uri 'none'; content-type=application/json; server=Cowboy; vary=origin, accept-encoding"
+}

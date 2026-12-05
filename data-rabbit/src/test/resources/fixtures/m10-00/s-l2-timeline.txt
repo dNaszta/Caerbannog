@@ -1,0 +1,30 @@
+exp = token exp claim; times in ms relative to exp
+t=-22347 whoami=200 streamConnectionsListed=0
+t=-20240 whoami=200 streamConnectionsListed=0
+t=-18125 whoami=200 streamConnectionsListed=4
+t=-15974 whoami=200 streamConnectionsListed=4
+t=-13848 whoami=200 streamConnectionsListed=4
+t=-11705 whoami=200 streamConnectionsListed=4
+t=-9598 whoami=200 streamConnectionsListed=4
+t=-7481 whoami=200 streamConnectionsListed=4
+t=-5366 whoami=200 streamConnectionsListed=4
+t=-3219 whoami=200 streamConnectionsListed=4
+t=-1134 whoami=200 streamConnectionsListed=4
+t=944 whoami=401 streamConnectionsListed=0
+t=3033 whoami=401 streamConnectionsListed=0
+t=5156 whoami=401 streamConnectionsListed=0
+t=7296 whoami=401 streamConnectionsListed=0
+t=9401 whoami=401 streamConnectionsListed=0
+t=11534 whoami=401 streamConnectionsListed=0
+t=13643 whoami=401 streamConnectionsListed=0
+t=15760 whoami=401 streamConnectionsListed=0
+t=17871 whoami=401 streamConnectionsListed=0
+t=19976 whoami=401 streamConnectionsListed=0
+--- events of the clients
+-22394 producer null -> OPENING
+-22369 producer OPENING -> OPEN
+-22368 consumer null -> OPENING
+-22361 consumer OPENING -> OPEN
+596 consumer OPEN -> RECOVERING
+651 producer OPEN -> RECOVERING
+658 bare-client shutdown reason=UNKNOWN unexpected=true

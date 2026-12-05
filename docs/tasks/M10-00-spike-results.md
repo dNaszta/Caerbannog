@@ -124,6 +124,93 @@ Owner answer AQ11 is open; working assumption: skip. Nothing was measured with K
 
 For `t-expired`, `t-badsig`, `t-noaud`, `t-wrongaud`, `t-unknown-kid` and `t-garbage` (not a JWT): management API 401 with the body `{"error":"not_authorized","reason":"Not_Authorized"}` for basic and bearer alike, the same as a wrong password, so the app cannot tell "expired" from "wrong" by the answer; AMQP `ACCESS_REFUSED - Login was refused using authentication mechanism PLAIN`; stream `AuthenticationFailureException` code 8; MQTT code 134 `Bad User Name or Password`. A token without a `kid` header is accepted when `default_key` is set. A connection that outlives its token: a token with 12 seconds of life, an AMQP connection made with it; **the broker closed the connection about 10 seconds after the wait began with `CONNECTION_FORCED - credential expired` (reply code 320)**. Not measured: token refresh on a live connection (`update-secret`), the clock skew allowed, an MQTT or stream connection outliving its token. Fixtures `s-l-*`.
 
+## S-L2 token expiry seen by the app: measured (M10-10 part 2, 2026-12-04)
+
+Class `RealBrokerM10SpikeTokenExpiryTest` (tags `broker`, `spike`), image `rabbitmq:4.4.1-management` (RabbitMQ 4.4.1, Erlang 29.1.3), OAuth 2 backend of the other M10 spikes, one token user `administrator` with full scopes on `/`, token life 25 s, polling every 0.5 s with a 45 s bound, run three times with the same result (times below from the last run; they move by a few hundred ms). The app's own clients were used: `ManagementHttp`, `ManagementAccessGateway`, `ManagementStreamCatalog`, `StreamEnvironments`, `RabbitMqStreamMessageReader`; the raw JDK HTTP call only reads response headers (the app's client keeps status and body only). Fixtures `s-l2-*` (no token, payload, password or key: `AccessFixtureGuardTest` green; leaks: none in both test methods). Q7 (`update-secret`) was not measured, as briefed.
+
+**Verdicts in one line each.**
+- Q1: no, an expired token is NOT distinguishable on a management call: 401, body `{"error":"not_authorized","reason":"Not_Authorized"}`, same headers as a wrong credential.
+- Q2: no, status, body and every header except `Date` of the expired token equal those of a bad signature, unknown `kid`, garbage text, a nonexistent user and a wrong internal password (6 of 6 refusal rows identical); only the answers of a user that is let in but not allowed differ.
+- Q3: yes, the broker closes a stream connection that outlives its token, about 0.5 to 1 s after `exp` (all four connections), but the reason reaches only the broker log (`Forcing stream connection ... closing because token expired`); the Stream client sees no reason text and no close code.
+- Q4: no, the app cannot observe the close itself (no listener on the Environment's locator connection; producers and consumers go to RECOVERING without a reason); the only observable event is the next failing call, and it is the generic `LocatorNotAvailableException`.
+- Q5: yes, `whoami` of a token user says `is_internal_user=false` while valid; the fact must be taken at connect (after expiry `whoami` is the same 401 as a wrong password). A JWT-shaped password of an internal user exists, so `isTokenShaped` has a false positive.
+- Q6: one measurement: the last 200 was 90 ms before `exp`, the first 401 424 ms after it (polling 0.5 s): the API stops at `exp`, no grace seen.
+
+### Q1 management, expired token (same token, same calls, before and after)
+
+| What was measured | Exact result | Conclusion |
+| --- | --- | --- |
+| Before expiry, `GET /api/whoami` with the token as password (raw, and the app's gateway) | 200 `{"name":"l2-sub-...","tags":["administrator"],"is_internal_user":false}`; gateway `Loaded(internal=false)` | works |
+| Before expiry, data call `GET /api/queues/%2F` (raw); app: `listStreams`, `streamStats`, browse read | 200, 367 bytes; `Success`, `ok(0)`, `Success` | works |
+| After expiry, `GET /api/queues/%2F`, same token | 401, body `{"error":"not_authorized","reason":"Not_Authorized"}`, headers `allow=HEAD, GET, OPTIONS`, `cache-control=public, max-age=0, must-revalidate`, `content-length=52`, `content-type=application/json`, `server=Cowboy`, `vary=origin, accept-encoding`, the usual `content-security-policy`; NO `WWW-Authenticate` header | nothing says "expired" |
+| After expiry, the app's `ManagementHttp.get(whoami)` and `ManagementAccessGateway.whoAmI()` and `ManagementStreamCatalog.listStreams` | `Response(401, {"error":"not_authorized","reason":"Not_Authorized"})`; `NotAuthorised`; `NotAuthorised` (today `ManagementErrors.map(401)` = `NotAuthorised`) | the app has no way to tell it from a wrong password |
+| Broker log for the refused calls | one error line per call: `Provided JWT token has expired at timestamp <exp> (validated at <now>)`; then `failed to authenticate ... invalid credentials` | the reason exists ONLY in the broker's log, never in the answer |
+
+### Q2 matrix: `GET /api/queues/%2F`, basic auth, one answer per row (fixture `s-l2-matrix.txt`)
+
+| Row | Status | Body | Same as expired (status, body, headers without `Date`)? |
+| --- | --- | --- | --- |
+| a expired token (25 s life, after the wait) | 401 | `{"error":"not_authorized","reason":"Not_Authorized"}` | reference |
+| a2 token minted already expired (exp 60 s ago) | 401 | same | yes |
+| b bad signature (other key) | 401 | same | yes |
+| c unknown `kid` | 401 | same | yes |
+| d garbage text (not a JWT) | 401 | same | yes |
+| e nonexistent user, garbage password | 401 | same | yes |
+| f internal user, wrong password | 401 | same | yes |
+| g internal user without management tag, right password | 401 | `{"error":"not_authorised","reason":"Not management user"}` (note the British spelling) | no (body, `content-length=57`) |
+| h token user without management tag | 401 | same as g | no |
+| i token with tag `management`, no permission on `/` (`GET /api/queues/%2F`) | 404 | `{"error":"not_found","reason":"Not Found"}` | no |
+| i2 token with tag `management`, administrator-only endpoint `GET /api/users` | 401 | `{"error":"not_authorised","reason":"Not administrator user"}` | no |
+| i3 token with tag `management`, read only, `PUT /api/queues/%2F/x` (needs configure) | 401 | `{"error":"not_authorised","reason":"Access refused."}` | no |
+| j valid token, control | 200 | the queue list | no |
+
+Conclusion Q2: "expired" is indistinguishable from "wrong" (rows a to f are byte-equal). Fact for the architect: on 4.4.1 a missing permission does NOT give a 403 in these cases but a 401 or 404 with a `not_authorised` (British) body, so the app's `401, 403 -> NotAuthorised` and `isNotManagementUser` sort them by body text, and the `Not_Authorized` (American, with underscore) body is the one shared by every credential refusal including expiry.
+
+### Q3 stream client, connection outliving its token
+
+| What was measured | Exact result |
+| --- | --- |
+| Opened with the token (25 s life): the app's `StreamEnvironments` Environment (locator connection), one producer and one unnamed consumer on it with state listeners, one bare `Client` with a shutdown listener | all open; the broker lists 4 stream connections of the user |
+| Does the broker close them? When? | yes, all four; broker log `Forcing stream connection <pid> closing because token expired` x4 at `exp` + 0.56 to 0.65 s in the last run (+0.02 to +1 s in the other runs: the broker acts at the whole-second `exp`); the management list showed 0 connections about 1 s after `exp` |
+| What the client sees: bare `Client` shutdown listener | `ShutdownReason.UNKNOWN`, `isShutdownUnexpected=true` (not `SERVER_CLOSE`), no close code, no reason text |
+| Producer and consumer state listeners | `OPEN -> RECOVERING` at +0.6 s and +0.65 s, nothing after (no `CLOSED`, no exception) during 20 s: they keep trying to reconnect with the expired token and fail silently |
+| Next command on the bare client | `TimeoutStreamException` (code -1) after 10 s `Could not get response in 10000 ms`; `isOpen=false` |
+| New stream call on the SAME Environment (`StreamEnvironments.read` = `queryStreamStats`) | `StreamEnvironment$LocatorNotAvailableException` code -1, message `Locator not available` |
+| New unnamed consumer on the same Environment | the same `LocatorNotAvailableException` |
+| The app's browse path, `RabbitMqStreamMessageReader.readPage` on the same Environment | `BrowseResult.Failed(reason=Locator not available)` (an `Failed` with that text, not `AccessDenied`) |
+| A FRESH `StreamEnvironments` with the expired token | `AuthenticationFailureException` code 8 `Unexpected response code during authentication: 8 (AUTHENTICATION_FAILURE)` (same as a wrong password, S-L) |
+
+Conclusion Q3: the broker does close the stream connection on expiry, within about a second, with the reason only in its own log. The Stream Java client reports no code and no text (`UNKNOWN`); its public API (state listeners) offers only `RECOVERING`. The text `credential expired` of the AMQP close (S-L) does not exist on the stream side: the app cannot read an expiry reason from the stream client.
+
+### Q4 what the app can observe in practice
+
+The app opens no long-lived stream consumer or producer; it holds only the Environment (locator connection) and per-call management HTTP. The broker closes that idle locator connection at expiry, silently: no callback reaches app code (the Environment exposes none for its locator). The first observable event is the next call: an existing Environment fails with the generic `LocatorNotAvailableException` / `Failed(Locator not available)` (code -1, no auth code, no word "expired"; not measured here whether a stopped broker gives the same text, but the exception has no cause that names a reason), a new Environment fails with `AuthenticationFailureException` code 8, which is also what a wrong password gives. So: the app cannot observe expiry on the stream side with certainty; the only event is "the next call failed", exactly as for management.
+
+### Q5 the token fact (fixtures `s-l2-q5-*`)
+
+| Persona (basic auth, user name ignored) | `whoami` | `isTokenShaped(password)` |
+| --- | --- | --- |
+| token, tag administrator | 200 `is_internal_user=false`, `tags=["administrator"]`, keys `is_internal_user,name,tags` | true |
+| token, tag management | 200 `false`, `["management"]` | true |
+| token, tag monitoring | 200 `false`, `["monitoring"]` | true |
+| token, multi tag | 200 `false`, `["administrator","monitoring"]` | true |
+| token, no `client_id` or `sub`, only `client_id` | 200 `false`, user = `client_id` | true |
+| token, no management tag | 401 `Not management user` (no `is_internal_user`) | true |
+| internal user, tag administrator / management / monitoring | 200 `is_internal_user=true` | n/a |
+| internal user, no tag | 401 `Not management user` | n/a |
+| internal user whose PASSWORD is JWT-shaped (made-up segments, not signed) | 200 `is_internal_user=true` | **true (false positive)** |
+| text that is not a JWT as a password, any user name | 401 `Not_Authorized` (a token user with a non-JWT password cannot exist) | false |
+
+Conclusion Q5: while the token is valid, `is_internal_user=false` is the one recognisable fact (no other field: the body has only `name`, `tags`, `is_internal_user`); the held connection can record "signs in with a token" at connect from it, without decoding the token, provided the connect's `whoami` is a 200. A token user without a management tag gets a 401 `Not management user` on `whoami` and so has no `is_internal_user` to read at connect (the app treats that 401 as a successful connect today): for that persona the fact is not available from `whoami`; the JWT shape of the saved password (D-A) is the only hint, and it has the measured false positive above. After expiry `whoami` is the bare 401, so the fact must be taken at connect and kept.
+
+### Q6 timing, one measurement
+
+Token life 25 s, polling `whoami` every 0.5 s: last 200 at exp - 90 ms, first 401 at exp + 424 ms (the `exp` claim has whole-second resolution; the other two runs: last 200 at -363 and -235 ms, first 401 at +166 and +294 ms). So the management API stops accepting the token at `exp`, with no grace seen. Stream connections were closed 0.56 to 1 s after `exp`. One token, one broker: not a guarantee of any skew behaviour; matters only for the bounded wait of the live test (token life 25 s, wait to `exp` + 5 s is enough for the API, + 10 s for the stream close).
+
+### What this means for D-B (facts only; the architect frames the options)
+
+No certain signal for "expired" exists on the app's two paths: management gives the same 401 as a wrong credential, the Stream client gives no reason. The only "certain" source is the broker's log, which the app cannot read. Not measured: MQTT connection outliving its token, `update-secret`, a stopped broker's `LocatorNotAvailableException` text, clock skew beyond one token, Keycloak.
+
 ## S-M error bodies: measured
 
 Every refusal above was scanned: no token, payload or password text in any body or reason. The stream and AMQP client errors say only the refusal reason. Verdict: **none found** (the helper scans every response body of the run, and the last test asserts the list of leaks is empty). Not covered: the broker's own log, and responses that the helper did not request.

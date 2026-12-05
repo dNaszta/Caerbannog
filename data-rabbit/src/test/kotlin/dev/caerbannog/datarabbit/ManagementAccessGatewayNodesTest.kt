@@ -221,7 +221,11 @@ class ManagementAccessGatewayNodesTest {
     fun `401 and 403 are NotAuthorised, never a failure of the sign-in and never a plugin answer`() {
         val notAdministrator = Recorded(401, """{"error":"not_authorised","reason":"Not administrator user"}""")
         assertEquals(AccessResult.NotAuthorised, plugins(notAdministrator))
-        assertEquals(AccessResult.NotAuthorised, plugins(Recorded(401, """{"error":"not_authorised","reason":"Not_Authorized"}""")))
+        // M10-10 part 2 (changed ON PURPOSE): the reason `Not_Authorized` is a refused credential, not a permission refusal; the other 401 bodies stay NotAuthorised.
+        assertEquals(AccessResult.SignInRefused, plugins(Recorded(401, """{"error":"not_authorised","reason":"Not_Authorized"}""")))
+        assertEquals(AccessResult.NotAuthorised, plugins(Recorded(401, """{"error":"not_authorised","reason":"Access refused."}""")))
+        assertEquals(AccessResult.NotAuthorised, plugins(Recorded(401, """{"error":"not_authorised","reason":"Not management user"}""")))
+        assertEquals(AccessResult.NotAuthorised, plugins(Recorded(401, "garbage")))
         assertEquals(AccessResult.NotAuthorised, plugins(Recorded(403, """{"error":"not_authorised","reason":"forbidden"}""")))
     }
 

@@ -262,6 +262,24 @@ class FakeConnectionGateway(
         accessOf(profileName).tokenExpired = false
     }
 
+    /**
+     * M10-10 part 2: the broker now refuses the credential of [profileName] on every data call (401 `Not_Authorized`: an expired token and a wrong password look the same):
+     * every call of its stream catalog, topology catalog and access gateway answers the typed SignInRefused result, never TokenExpired. Which text the app picks is decided by
+     * the held secret ([setHeldSecret]); the fake never says "expired".
+     */
+    fun refuseSignIn(profileName: String) {
+        catalogOf(profileName).signInRefused = true
+        topologyOf(profileName).signInRefused = true
+        accessOf(profileName).signInRefused = true
+    }
+
+    /** M10-10 part 2: the user saved a good credential for [profileName]: clears what [refuseSignIn] set. */
+    fun signInAccepted(profileName: String) {
+        catalogOf(profileName).signInRefused = false
+        topologyOf(profileName).signInRefused = false
+        accessOf(profileName).signInRefused = false
+    }
+
     fun setHeldSecret(profileName: String, secret: String) { heldSecrets[profileName] = secret }
 
     /** The broker answers 401 "Not management user" for the user of [profileName]: Connect still succeeds, visibility is NONE. */

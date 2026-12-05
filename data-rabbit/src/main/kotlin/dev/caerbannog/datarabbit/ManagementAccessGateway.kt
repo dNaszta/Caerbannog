@@ -142,6 +142,7 @@ internal class ManagementAccessGateway(
         CatalogResult.NotFound -> AccessResult.NotFound
         CatalogResult.Unreachable -> AccessResult.Unreachable
         CatalogResult.TokenExpired -> AccessResult.TokenExpired
+        CatalogResult.SignInRefused -> AccessResult.SignInRefused
         CatalogResult.BadPaging, CatalogResult.Unexpected -> AccessResult.Unexpected(NOT_UNDERSTOOD)
     }
 
@@ -162,6 +163,7 @@ internal class ManagementAccessGateway(
         AccessResult.NotAuthorised -> AccessResult.NotAuthorised
         AccessResult.Unreachable -> AccessResult.Unreachable
         AccessResult.TokenExpired -> AccessResult.TokenExpired
+        AccessResult.SignInRefused -> AccessResult.SignInRefused
         is AccessResult.Unexpected -> AccessResult.Unexpected(reason)
         AccessResult.NotFound -> AccessResult.NotFound
         AccessResult.NotOffered -> AccessResult.NotOffered
@@ -204,7 +206,11 @@ internal class ManagementAccessGateway(
             is ManagementReply.Response -> when (reply.status) {
                 200 -> parseBody(reply.body, parse)
                 404 -> if (notFoundIsResult) AccessResult.NotFound else AccessResult.Unexpected("HTTP 404")
-                401 -> if (ManagementErrors.isNotManagementUser(reply.body)) AccessResult.NoManagementTag else AccessResult.NotAuthorised
+                401 -> when {
+                    ManagementErrors.isNotManagementUser(reply.body) -> AccessResult.NoManagementTag
+                    ManagementErrors.isSignInRefused(reply.body) -> AccessResult.SignInRefused
+                    else -> AccessResult.NotAuthorised
+                }
                 403 -> AccessResult.NotAuthorised
                 else -> AccessResult.Unexpected("HTTP ${reply.status}")
             }

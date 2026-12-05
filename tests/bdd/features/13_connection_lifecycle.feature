@@ -312,3 +312,73 @@ Feature: Connect and disconnect
     When I press Retry
     Then "prod-eu" is the current connection
     And its state is "Connected"
+
+  # ---------------------------------------------------------------- M10-10 part 2: a bare mid-session 401 (spike S-L2, owner decision D-B, 2026-12-05)
+  # Measured (S-L2, RabbitMQ 4.4.1): an expired token, a bad signature, an unknown key, garbage and a wrong password all give the byte-equal 401 {"error":"not_authorized","reason":"Not_Authorized"}, so
+  # the app cannot tell an expired token from a wrong one and never says "Token expired" for it (the part 1 state stays built, reached only through the typed TokenExpired result).
+  # Decision D-B: the link goes to Failed like a lost connection, the words are "Sign-in refused" with the hint for a token-shaped HELD password, "Credentials were refused" otherwise.
+  # Permission refusals have their own bodies ("Not management user", "Not administrator user", "Access refused.") and are NOT a refused sign-in.
+
+  @M10 @fake-broker @m10-10
+  Scenario: A refused data call with a token-shaped password shows Sign-in refused with the hint and keeps the rows stale
+    Given the connection "prod-eu" holds a token as its password and is connected
+    When the broker refuses a data call with 401 Not_Authorized
+    Then the chip and the popup row say "Sign-in refused"
+    And the popup says "The token may have expired or be wrong."
+    And the chip and the popup do not say "Token expired"
+    And the last data stays on screen marked as stale with the reason "Sign-in refused"
+    And Retry is offered
+    And no automatic reconnect happens
+
+  @M10 @fake-broker @m10-10
+  Scenario: A refused data call with a plain password shows Credentials were refused
+    Given the connection "uat-eu" holds a password that is not token-shaped and is connected
+    When the broker refuses a data call with 401 Not_Authorized
+    Then the chip says "Credentials were refused"
+    And the popup does not mention a token
+    And the chip and the popup do not say "Token expired"
+    And the last data stays on screen marked as stale with the reason "Credentials were refused"
+    And Retry is offered
+
+  @M10 @fake-broker @m10-10
+  Scenario Outline: A missing permission is not a refused sign-in
+    Given the connection "prod-eu" holds a token as its password and is connected
+    When the broker answers a data call with the 401 "<reason>"
+    Then its state is "Connected"
+    And the stream list says it cannot read the statistics
+    And the chip and the popup do not say "Sign-in refused"
+    And the chip and the popup do not say "Credentials were refused"
+    And the chip and the popup do not say "Token expired"
+
+    Examples:
+      | reason                 |
+      | Not administrator user |
+      | Not management user    |
+
+  @M10 @fake-broker @m10-10
+  Scenario: The stream refresh stops while the sign-in is refused
+    Given the connection "prod-eu" holds a token as its password and is connected
+    When the broker refuses a data call with 401 Not_Authorized
+    Then no further refresh request is sent while the sign-in is refused
+    And no automatic reconnect happens
+
+  @M10 @security @fake-broker @m10-10
+  Scenario: The token and the password never appear in the chip, the popup or the banner after a mid-session refusal
+    Given the connection "prod-eu" holds a token as its password and is connected
+    When the broker refuses a data call with 401 Not_Authorized
+    And I open the connection chip popup
+    And I look at the stream list banner
+    Then the token, and any part of it, is shown nowhere
+
+  # Steps: none here. Acceptance suites filter `not @broker`; this scenario is executed by RealBrokerM10TokenExpiryTest (tag broker), brief docs/tasks/M10-10p2-token-expiry-live.md (e):
+  # a real RabbitMQ 4.4.1 with the OAuth 2 backend, a token that lives 25 s, the app's own stream, topology and Access gateways.
+  @M10 @broker @m10-10
+  Scenario: A real broker refusing an expired token mid-session shows Sign-in refused and never Token expired
+    Given a real broker with the OAuth 2 backend and a signed in token user whose token lives 25 seconds
+    When the token expires and the app asks the broker again
+    Then the stream, the topology and the Access calls all answer "Sign-in refused"
+    And no call answers "Token expired"
+    And a wrong password, a bad signature and a garbage token give the same answer
+    And a user without the management tag, a call that needs the administrator tag and a vhost without permission keep their own answers
+    And the app sent only GET requests
+    And no token, key or password text is in any answer

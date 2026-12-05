@@ -215,7 +215,7 @@ class ClientsViewModel(
         link = newLink
         source = newSource
         stopReading()
-        if (newLink is LinkState.Failed && newLink.isLost) {
+        if (newLink is LinkState.Failed && newLink.keepsRowsStale) {
             // D2: what arrived stays, marked stale, with the banner.
             banners.connectionLost(newLink.reason, hasData = read != null)
         } else {
