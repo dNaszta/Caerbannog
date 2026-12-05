@@ -206,7 +206,11 @@ internal class ManagementAccessGateway(
             is ManagementReply.Response -> when (reply.status) {
                 200 -> parseBody(reply.body, parse)
                 404 -> if (notFoundIsResult) AccessResult.NotFound else AccessResult.Unexpected("HTTP 404")
-                401 -> if (ManagementErrors.isNotManagementUser(reply.body)) AccessResult.NoManagementTag else AccessResult.NotAuthorised
+                401 -> when {
+                    ManagementErrors.isNotManagementUser(reply.body) -> AccessResult.NoManagementTag
+                    ManagementErrors.isSignInRefused(reply.body) -> AccessResult.SignInRefused
+                    else -> AccessResult.NotAuthorised
+                }
                 403 -> AccessResult.NotAuthorised
                 else -> AccessResult.Unexpected("HTTP ${reply.status}")
             }

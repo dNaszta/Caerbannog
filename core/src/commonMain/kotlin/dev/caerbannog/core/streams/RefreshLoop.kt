@@ -98,6 +98,11 @@ internal class RefreshLoop(
             active.tokenExpired(src)
             return null
         }
+        if (result == CatalogResult.SignInRefused) {
+            // M10-10 part 2: a refused credential mid-session; the link decides the words from the held secret.
+            active.signInRefused(src)
+            return null
+        }
         return result
     }
 }

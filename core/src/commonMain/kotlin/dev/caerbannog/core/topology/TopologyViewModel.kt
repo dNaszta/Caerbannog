@@ -254,7 +254,7 @@ class TopologyViewModel(
         link = newLink
         source = newSource
         loop.cancel()
-        if (newLink is LinkState.Failed && newLink.isLost) {
+        if (newLink is LinkState.Failed && newLink.keepsRowsStale) {
             // D2: the rows of the last load stay, marked stale, with the banner.
             if (currentRows() != null) {
                 stale = true

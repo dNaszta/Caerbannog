@@ -17,24 +17,25 @@ sealed interface LinkState {
     /** Connect did not succeed; nothing is held. [reason] is plain text without secrets. */
     data class Failed(override val name: String, val reason: String) : LinkState {
         /**
-         * The one shared predicate of "the link was lost, data goes stale" (M10-10): true for [ConnectionFailureReason.CONNECTION_LOST] and
-         * [ConnectionFailureReason.TOKEN_EXPIRED] only. A refused sign-in never held a connection, so nothing goes stale for it.
+         * The one shared predicate of "rows on screen stay, marked stale" (M10-10, widened in part 2): true for a lost connection, an expired token
+         * and a refused sign-in (a bare mid-session 401). A failed connect has no rows, so the other reasons clear the data as before.
          */
-        val isLost: Boolean
-            get() = reason == ConnectionFailureReason.CONNECTION_LOST || reason == ConnectionFailureReason.TOKEN_EXPIRED
-
-        /** M10-10 part 2 (STUB, p2-2): the widened predicate; today the same as [isLost]. It must also be true for SIGN_IN_REFUSED and CREDENTIALS_REFUSED. */
         val keepsRowsStale: Boolean
-            get() = isLost
+            get() = reason == ConnectionFailureReason.CONNECTION_LOST ||
+                reason == ConnectionFailureReason.TOKEN_EXPIRED ||
+                reason == ConnectionFailureReason.SIGN_IN_REFUSED ||
+                reason == ConnectionFailureReason.CREDENTIALS_REFUSED
 
         /**
          * The banner the stream list, Topology and clients screens show for a lost link: the reason for a lost connection, the frame 5 text of
-         * `Main.dc.html` for an expired token. Null when the link is not lost.
+         * `Main.dc.html` for an expired token. Null when the link keeps no rows.
          */
         val lostBanner: String?
             get() = when (reason) {
                 ConnectionFailureReason.CONNECTION_LOST -> reason
                 ConnectionFailureReason.TOKEN_EXPIRED -> ConnectionNotes.TOKEN_EXPIRED_BANNER
+                ConnectionFailureReason.SIGN_IN_REFUSED -> "$reason. ${ConnectionNotes.SIGN_IN_REFUSED_DETAIL}"
+                ConnectionFailureReason.CREDENTIALS_REFUSED -> reason
                 else -> null
             }
     }
