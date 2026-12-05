@@ -181,7 +181,11 @@ class ManagementAccessGatewayStreamClientsTest {
 
     @Test
     fun `a refused sign-in is NotAuthorised, a server error is Unexpected with a status text only, a dead broker is Unreachable`() {
-        assertEquals(AccessResult.NotAuthorised, read({ Reply(401, """{"error":"not_authorised","reason":"Not_Authorized"}""") }))
+        // M10-10 part 2 (changed ON PURPOSE): the `Not_Authorized` 401 is SignInRefused; permission bodies and garbage stay NotAuthorised.
+        assertEquals(AccessResult.SignInRefused, read({ Reply(401, """{"error":"not_authorised","reason":"Not_Authorized"}""") }))
+        for (body in listOf("""{"error":"not_authorised","reason":"Not administrator user"}""", """{"error":"not_authorised","reason":"Access refused."}""", "garbage", "")) {
+            assertEquals(AccessResult.NotAuthorised, read({ Reply(401, body) }), "body <$body>")
+        }
         val failed = read({ Reply(500, """{"error":"boom","reason":"hunter2 internal detail"}""") })
         assertTrue(failed is AccessResult.Unexpected, "got $failed")
         assertFalse(failed.toString().contains("hunter2"), "no body of the broker in a result: $failed")

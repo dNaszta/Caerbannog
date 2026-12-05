@@ -420,7 +420,11 @@ class ManagementAccessGatewayClientsTest {
     @Test
     fun `a queue that does not exist is NotFound, a refused read is NotAuthorised, the body of neither is kept`() {
         assertEquals(AccessResult.NotFound, withGateway({ Reply(404, "{}") }) { it.queuePublishers("/", "gone") })
-        assertEquals(AccessResult.NotAuthorised, withGateway({ Reply(401, """{"error":"not_authorized","reason":"Not_Authorized"}""") }) { it.queuePublishers("/", "q") })
+        // M10-10 part 2 (changed ON PURPOSE): the `Not_Authorized` 401 is SignInRefused; permission bodies and garbage stay NotAuthorised.
+        assertEquals(AccessResult.SignInRefused, withGateway({ Reply(401, """{"error":"not_authorized","reason":"Not_Authorized"}""") }) { it.queuePublishers("/", "q") })
+        for (body in listOf("""{"error":"not_authorised","reason":"Not administrator user"}""", """{"error":"not_authorised","reason":"Access refused."}""", "garbage", "")) {
+            assertEquals(AccessResult.NotAuthorised, withGateway({ Reply(401, body) }) { it.queuePublishers("/", "q") }, "body <$body>")
+        }
     }
 
     @Test

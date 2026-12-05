@@ -94,10 +94,12 @@ class ManagementAccessGatewayTest {
     }
 
     @Test
-    fun `a 401 with the generic Not_Authorized body (wrong or expired credentials) is NotAuthorised, not NoManagementTag`() {
-        assertEquals(AccessResult.NotAuthorised, whoami("s-l-expired-whoami-basic"))
-        assertEquals(AccessResult.NotAuthorised, whoami("s-l-expired-whoami-bearer"))
-        assertEquals(AccessResult.NotAuthorised, whoami("s-m-badsig-whoami-basic"))
+    fun `a 401 with the generic Not_Authorized body (wrong or expired credentials) is SignInRefused, not NoManagementTag and not NotAuthorised`() {
+        // M10-10 part 2 (changed ON PURPOSE). This is the gateway's DATA read of whoami (the Access tab), not the connect probe: the probe is RabbitMqConnectionGateway.probe,
+        // which stays CREDENTIALS_REFUSED (ManagementSignInRefusedTest, last test).
+        assertEquals(AccessResult.SignInRefused, whoami("s-l-expired-whoami-basic"))
+        assertEquals(AccessResult.SignInRefused, whoami("s-l-expired-whoami-bearer"))
+        assertEquals(AccessResult.SignInRefused, whoami("s-m-badsig-whoami-basic"))
     }
 
     // ---------------------------------------------------------------- vhosts on the recorded answers
