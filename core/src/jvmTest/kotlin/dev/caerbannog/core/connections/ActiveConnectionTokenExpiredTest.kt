@@ -238,20 +238,7 @@ class ActiveConnectionTokenExpiredTest {
     }
 
     // ---- the shared predicate ---------------------------------------------------------------------------------
-
-    @Test
-    fun `Failed isLost is true for Connection lost and Token expired only`() {
-        fun lost(reason: String) = LinkState.Failed("prod-eu", reason).isLost
-        assertTrue(lost(ConnectionFailureReason.CONNECTION_LOST))
-        assertTrue(lost(ConnectionFailureReason.TOKEN_EXPIRED))
-        listOf(
-            ConnectionFailureReason.SIGN_IN_REFUSED,
-            ConnectionFailureReason.CREDENTIALS_REFUSED,
-            ConnectionFailureReason.BROKER_NOT_REACHABLE,
-            ConnectionFailureReason.CERTIFICATE_NOT_TRUSTED,
-            ConnectionFailureReason.NO_PASSWORD_STORED,
-            ConnectionFailureReason.NO_TLS_ANSWER,
-            "",
-        ).forEach { assertFalse(lost(it), "should not count as lost: $it") }
-    }
+    // M10-10 part 2 (changed ON PURPOSE by the test developer, D-B 2026-12-05): the part 1 pin "Failed isLost is true for Connection lost and Token expired ONLY" is gone.
+    // A failed link that holds rows must also keep them stale for SIGN_IN_REFUSED and CREDENTIALS_REFUSED (a bare mid-session 401). The new pin is
+    // `ActiveConnectionSignInRefusedTest.keepsRowsStale ...`, over the widened predicate `LinkState.Failed.keepsRowsStale`.
 }
