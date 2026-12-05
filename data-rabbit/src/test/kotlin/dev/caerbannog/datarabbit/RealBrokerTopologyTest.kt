@@ -324,8 +324,9 @@ class RealBrokerTopologyTest {
     }
 
     @Test
-    fun `wrong password is NotAuthorised`() {
-        assertEquals(CatalogResult.NotAuthorised, runBlocking { catalogFor("m208-mon", "wrong").queues("/", 1) })
+    fun `wrong password is SignInRefused`() {
+        // M10-10 part 2 (changed ON PURPOSE): the broker's 401 `Not_Authorized` for a wrong credential is the typed SignInRefused (it is byte-equal to an expired token, spike S-L2).
+        assertEquals(CatalogResult.SignInRefused, runBlocking { catalogFor("m208-mon", "wrong").queues("/", 1) })
     }
 
     // --- the safety rule ---

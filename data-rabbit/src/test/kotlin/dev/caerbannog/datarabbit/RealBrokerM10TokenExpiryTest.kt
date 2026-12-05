@@ -49,6 +49,7 @@ class RealBrokerM10TokenExpiryTest {
     private val rs = ACCESS_RESOURCE_SERVER
     private val fullScopes = listOf("$rs.tag:administrator", "$rs.configure:%2F/*", "$rs.write:%2F/*", "$rs.read:%2F/*")
     private val users = mutableListOf<String>()
+    private var leaksAtStart = 0
 
     /** Every request of every reader of this class. */
     private val allSeen = CopyOnWriteArrayList<String>()
@@ -65,6 +66,7 @@ class RealBrokerM10TokenExpiryTest {
 
     @BeforeAll
     fun start() {
+        leaksAtStart = AccessSecrets.leaks.size // AccessSecrets is JVM-wide: other live classes (the M10-09 gate puts tokens into names on purpose) add to it
         env = AccessEnv("M10-10p2", accessBroker().also { it.start() })
     }
 
@@ -242,6 +244,6 @@ class RealBrokerM10TokenExpiryTest {
         assertTrue(offending("eyJ").isEmpty(), "a token shape in a result text: ${offending("eyJ")}")
         assertTrue(offending(ACCESS_PASSWORD, "wrong-password-$run").isEmpty(), "a password in a result text: ${offending(ACCESS_PASSWORD, "wrong-password-$run")}")
         assertTrue(offending("Not_Authorized", "not_authorized", "Not management user", "{\"").isEmpty(), "a broker body in a result text: ${offending("Not_Authorized", "not_authorized", "Not management user", "{\"")}")
-        assertTrue(AccessSecrets.leaks.isEmpty(), "leaks: ${AccessSecrets.leaks}")
+        assertTrue(AccessSecrets.leaks.drop(leaksAtStart).none { it.startsWith("M10-10p2") }, "leaks: ${AccessSecrets.leaks.drop(leaksAtStart)}")
     }
 }
