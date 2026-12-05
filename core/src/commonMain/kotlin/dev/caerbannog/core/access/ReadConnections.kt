@@ -49,6 +49,7 @@ suspend fun readConnectionPages(
             AccessResult.NoManagementTag -> return ConnectionPages.Failed(AccessResult.NoManagementTag)
             AccessResult.NotAuthorised -> return ConnectionPages.Failed(AccessResult.NotAuthorised)
             AccessResult.Unreachable -> return ConnectionPages.Failed(AccessResult.Unreachable)
+            AccessResult.TokenExpired -> return ConnectionPages.Failed(AccessResult.TokenExpired)
             AccessResult.NotFound -> return ConnectionPages.Failed(AccessResult.NotFound)
             AccessResult.NotOffered -> return ConnectionPages.Failed(AccessResult.NotOffered)
             is AccessResult.Unexpected -> return ConnectionPages.Failed(answer)

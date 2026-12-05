@@ -1,5 +1,7 @@
 package dev.caerbannog.core.access
 
+import dev.caerbannog.core.connections.ConnectionFailureReason
+import dev.caerbannog.core.connections.ConnectionNotes
 import dev.caerbannog.core.connections.ConnectionProfile
 
 /**
@@ -26,6 +28,26 @@ object AccessTexts {
 
     /** The mapped reason after a failed read, as the screen shows it ("The user could not be read. Broker text: HTTP 500"). */
     fun brokerText(reason: String): String = "Broker text: $reason"
+
+    /**
+     * M10-10: the text an Access tab draws for the connection banner of its state, one pure function so the screen adds no second full stop.
+     * "Connection lost" gets the last-data sentence; the token-expired sentence gets the dimmed and new-token line (Access.dc.html P12); any other text is unchanged.
+     */
+    fun accessConnectionBannerLine(banner: String): String = when (banner) {
+        ConnectionFailureReason.CONNECTION_LOST -> "$banner. $CONNECTION_LOST_DETAIL"
+        ConnectionNotes.TOKEN_EXPIRED_CLOSED -> "$banner $TOKEN_EXPIRED_NEXT"
+        else -> banner
+    }
+
+    /** M10-10: the message of a connect failure on the Access screen; a refused token-shaped password reads "Sign-in refused." (Access.dc.html P13), other reasons as they are. */
+    fun connectFailureMessage(reason: String): String =
+        if (reason == ConnectionFailureReason.SIGN_IN_REFUSED) "$reason." else reason
+
+    /** M10-10: the hint under [connectFailureMessage]; only a refused token-shaped password has one. */
+    fun connectFailureDetail(reason: String): String? = ConnectionNotes.SIGN_IN_REFUSED_DETAIL.takeIf { reason == ConnectionFailureReason.SIGN_IN_REFUSED }
+
+    private const val TOKEN_EXPIRED_NEXT: String =
+        "The last data below is dimmed. Get a new token and update the password in the connection settings, then Retry."
 
     /** The one-line notice shown on Connections when the held connection becomes 3.x while Access is open (AQ6). Appears nowhere else. */
     const val NEEDS_4X: String = "The Access view needs a 4.x broker."

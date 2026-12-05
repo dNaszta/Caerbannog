@@ -111,6 +111,12 @@ sealed interface CatalogResult<out T> {
     /** Timeout, refused connection, TLS failure or a closed connection. */
     data object Unreachable : Failure
 
+    /**
+     * M10-10: the broker closed the connection because its token expired (`credential expired`, code 320): the one certain signal. The refresh loop
+     * turns it into `ActiveConnection.tokenExpired`. (Part 2 decides whether a bare 401 on a data call may also map here, D-B.)
+     */
+    data object TokenExpired : Failure
+
     /** A status or body this app does not understand. */
     data object Unexpected : Failure
 }

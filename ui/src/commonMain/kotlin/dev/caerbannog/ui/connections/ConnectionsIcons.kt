@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.KeyOff
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -126,6 +127,7 @@ internal enum class AppIcon(val mockupName: String) {
     Close("close"),
     Dns("dns"),
     Block("block"),
+    KeyOff("key_off"),
     Inbox("inbox"),
     Warning("warning"),
     TableChart("table_chart"),
@@ -192,6 +194,7 @@ private fun AppIcon.vector(): ImageVector = when (this) {
     AppIcon.Close -> Icons.Outlined.Close
     AppIcon.Dns -> Icons.Outlined.Dns
     AppIcon.Block -> Icons.Outlined.Block
+    AppIcon.KeyOff -> Icons.Outlined.KeyOff
     AppIcon.Inbox -> Icons.Outlined.Inbox
     AppIcon.Warning -> Icons.Outlined.Warning
     AppIcon.TableChart -> Icons.Outlined.TableChart

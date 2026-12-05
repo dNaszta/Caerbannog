@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.caerbannog.core.connections.ConnectionNotes
 import dev.caerbannog.core.connections.ConnectionProfile
+import dev.caerbannog.core.connections.LinkState
+import dev.caerbannog.core.connections.connectionPanelLine
 import dev.caerbannog.core.connections.ConnectionsState
 import dev.caerbannog.core.connections.PermissionCheckStatus
 import dev.caerbannog.core.connections.PermissionPill
@@ -40,6 +42,8 @@ internal fun SavedProfilesList(
     onSelect: (String) -> Unit,
     connectedName: String?,
     modifier: Modifier = Modifier,
+    /** The link state of each profile (`ActiveConnection.stateOf(name)`); a profile without an entry counts as Disconnected. A failed link draws its panel line on the card. */
+    links: Map<String, LinkState> = emptyMap(),
 ) {
     Column(modifier = modifier) {
         Text("Saved profiles", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
@@ -54,6 +58,7 @@ internal fun SavedProfilesList(
                         selected = profile.name == state.selectedProfileName,
                         status = state.permissionChecks[profile.name],
                         connected = profile.name == connectedName,
+                        panelLine = links[profile.name]?.let(::connectionPanelLine),
                         onClick = { onSelect(profile.name) },
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -64,7 +69,7 @@ internal fun SavedProfilesList(
 }
 
 @Composable
-private fun ProfileCard(profile: ConnectionProfile, selected: Boolean, status: PermissionCheckStatus?, connected: Boolean, onClick: () -> Unit) {
+private fun ProfileCard(profile: ConnectionProfile, selected: Boolean, status: PermissionCheckStatus?, connected: Boolean, panelLine: String?, onClick: () -> Unit) {
     // The whole card is the click target (as in the mockup) and keyboard focusable; the pill is a child of it.
     // Mockup .pcard: surface + 1dp outline-variant border; selected: secondary-container, no border.
     Surface(
@@ -92,12 +97,21 @@ private fun ProfileCard(profile: ConnectionProfile, selected: Boolean, status: P
             Text(profile.host, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // No "Connected" status in this task's scope: there is no notion yet of an active broker
             // session (that is M2's stream-list territory) - only whether this profile is the one
-            // currently open in the edit panel.
-            Text(
-                if (selected) "Editing" else "Not connected",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            // currently open in the edit panel. M10-10: a failed link (core decides the words) replaces that line.
+            if (panelLine != null) {
+                Text(
+                    panelLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("panelLine:${profile.name}"),
+                )
+            } else {
+                Text(
+                    if (selected) "Editing" else "Not connected",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

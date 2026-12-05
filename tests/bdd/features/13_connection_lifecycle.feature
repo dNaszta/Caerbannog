@@ -273,16 +273,17 @@ Feature: Connect and disconnect
 
   @M10 @fake-broker @m10-10
   Scenario: A new connect with a refused token cannot be told from a refused password
-    Given the connection "prod-eu" holds a token as its password
+    Given the connection "prod-eu" holds a token-shaped password
     When the broker answers the connect with 401 Not_Authorized
     Then the chip says "Sign-in refused"
     And the popup says "The token may have expired or be wrong."
     And the chip and the popup do not say "Token expired"
 
+  # D-A decided (owner, 2026-12-03, option (a)): a password that is not token-shaped (the SecretGuard JWT shape, no decoding) keeps "Credentials were refused".
   @M10 @fake-broker @m10-10
   Scenario: A refused password does not say Token expired
-    Given the connection "uat-eu" holds a password and the broker refuses it
-    Then the chip says "Sign-in refused"
+    Given the connection "uat-eu" holds a password that is not token-shaped and the broker refuses it
+    Then the chip says "Credentials were refused"
     And the popup does not mention a token
     And the chip and the popup do not say "Token expired"
 

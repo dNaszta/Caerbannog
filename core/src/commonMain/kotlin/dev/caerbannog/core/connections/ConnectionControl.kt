@@ -15,8 +15,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Which icon the chip or a popup row shows. Icon and text are always both there; colour is never the only signal. */
-enum class ChipIcon { LinkOff, Sync, Link, Error }
+/** Which icon the chip or a popup row shows (M10-10: KeyOff for Token expired, Block for Sign-in refused, as drawn in Main.dc.html). Icon and text are always both there; colour is never the only signal. */
+enum class ChipIcon { LinkOff, Sync, Link, Error, KeyOff, Block }
 
 /** The five chip states of the table in "Connection control" (a sealed type, not boolean flags). */
 sealed interface ChipState {
@@ -56,6 +56,13 @@ data class ConnectionChipState(
      * so it never shows the warning.
      */
     val notEncrypted: Boolean = false,
+    /**
+     * M10-10 (M10-10): the red reason pill of the chip (mockup `Main.dc.html` frames 1 to 4), only for a Failed link
+     * whose reason is [ConnectionFailureReason.TOKEN_EXPIRED], [ConnectionFailureReason.SIGN_IN_REFUSED] or [ConnectionFailureReason.CREDENTIALS_REFUSED]
+     * (the reason text itself); null otherwise (other failures keep the tooltip only, as today). The accessible label then reads
+     * `Connection prod-eu, Token expired. Open connection menu` (with `, Not encrypted` before the full stop on a plain profile).
+     */
+    val reasonPill: String? = null,
 )
 
 /** One saved profile in the popup. [stateText] is "Connected", "Disconnected", "Connecting" or "Failed: <reason>". */
@@ -71,7 +78,32 @@ data class ConnectionRowState(
     val notEncrypted: Boolean = false,
     /** M8-06c: true only for the current row while its link is Connected and its session status is `Done(MigrationSource)`. */
     val offersMigration: Boolean = false,
+    /**
+     * M10-10: the sentence under the state text of a Failed row: [ConnectionNotes.TOKEN_EXPIRED_DETAIL] for Token expired,
+     * [ConnectionNotes.SIGN_IN_REFUSED_DETAIL] for Sign-in refused, null for every other state (Credentials were refused has no detail).
+     */
+    val detail: String? = null,
 )
+
+/**
+ * M10-10: the one line of the connection panel (profile card) for [link]: "Token expired" for that reason (no "Failed:" prefix),
+ * "Failed: <reason>" for every other Failed link (Sign-in refused, Credentials were refused, ...), null for Connecting, Connected and Disconnected.
+ * Pure, so the screen and the tests cannot drift. Never contains a password or a token.
+ */
+fun connectionPanelLine(link: LinkState): String? = when {
+    link !is LinkState.Failed -> null
+    link.reason == ConnectionFailureReason.TOKEN_EXPIRED -> link.reason
+    else -> "${ConnectionControlTexts.FAILED}: ${link.reason}"
+}
+
+// The reasons the chip names in a pill (frames 1 to 4 of the mockup); every other failure keeps the tooltip only, as before.
+private val namedRefusals: Set<String> = setOf(
+    ConnectionFailureReason.TOKEN_EXPIRED,
+    ConnectionFailureReason.SIGN_IN_REFUSED,
+    ConnectionFailureReason.CREDENTIALS_REFUSED,
+)
+
+private fun LinkState.namedRefusal(): String? = (this as? LinkState.Failed)?.reason?.takeIf { it in namedRefusals }
 
 /** "Stream list refresh" section. [note] is "Connect to refresh", "Not loaded yet" or "Updated N s ago". */
 data class RefreshSectionState(
@@ -178,12 +210,13 @@ private fun chipOf(current: CurrentConnection?, link: LinkState?, notEncrypted: 
     val pill = (current.status as? PermissionCheckStatus.Done)
         ?.takeIf { kind == ChipState.Connecting || kind == ChipState.Connected }
         ?.let { permissionPill(it) }
-    val word = stateWord(kind)
+    val reasonPill = link.namedRefusal()
+    val word = reasonPill ?: stateWord(kind)
     val permission = pill?.let { ", " + it.text.replaceFirstChar { c -> c.lowercase() } }.orEmpty()
     val warning = if (notEncrypted) ", ${ConnectionNotes.NOT_ENCRYPTED}" else ""
     return ConnectionChipState(
         kind = kind,
-        icon = iconOf(kind),
+        icon = reasonIcon(reasonPill) ?: iconOf(kind),
         text = current.name,
         stateText = ConnectionControlTexts.DISCONNECTED.takeIf { kind == ChipState.Disconnected },
         pill = pill,
@@ -195,17 +228,33 @@ private fun chipOf(current: CurrentConnection?, link: LinkState?, notEncrypted: 
         accessibleLabel = "Connection ${current.name}, $word$permission$warning. ${ConnectionControlTexts.OPEN_MENU}",
         errorBorder = kind == ChipState.Failed,
         notEncrypted = notEncrypted,
+        reasonPill = reasonPill,
     )
+}
+
+// Frame 1: key_off, frame 3: block, frame 4 keeps the existing error icon (null here, so iconOf answers).
+private fun reasonIcon(reason: String?): ChipIcon? = when (reason) {
+    ConnectionFailureReason.TOKEN_EXPIRED -> ChipIcon.KeyOff
+    ConnectionFailureReason.SIGN_IN_REFUSED -> ChipIcon.Block
+    else -> null
 }
 
 private fun rowOf(name: String, current: Boolean, link: LinkState?): ConnectionRowState = when (link) {
     is LinkState.Connected -> ConnectionRowState(name, ChipIcon.Link, ConnectionControlTexts.CONNECTED, RowAction.Disconnect, current)
     is LinkState.Connecting -> ConnectionRowState(name, ChipIcon.Sync, ConnectionControlTexts.CONNECTING, RowAction.None, current)
-    is LinkState.Failed ->
-        ConnectionRowState(name, ChipIcon.Error, "${ConnectionControlTexts.FAILED}: ${link.reason}", RowAction.Retry, current)
+    is LinkState.Failed -> failedRow(name, link.reason, current)
     is LinkState.Disconnected ->
         ConnectionRowState(name, ChipIcon.LinkOff, ConnectionControlTexts.DISCONNECTED, RowAction.Connect, current, link.note)
     null -> ConnectionRowState(name, ChipIcon.LinkOff, ConnectionControlTexts.DISCONNECTED, RowAction.Connect, current)
+}
+
+// Token expired and Sign-in refused are named states (bare text, an icon of their own, a sentence); every other reason keeps "Failed: <reason>".
+private fun failedRow(name: String, reason: String, current: Boolean): ConnectionRowState = when (reason) {
+    ConnectionFailureReason.TOKEN_EXPIRED ->
+        ConnectionRowState(name, ChipIcon.KeyOff, reason, RowAction.Retry, current, detail = ConnectionNotes.TOKEN_EXPIRED_DETAIL)
+    ConnectionFailureReason.SIGN_IN_REFUSED ->
+        ConnectionRowState(name, ChipIcon.Block, reason, RowAction.Retry, current, detail = ConnectionNotes.SIGN_IN_REFUSED_DETAIL)
+    else -> ConnectionRowState(name, ChipIcon.Error, "${ConnectionControlTexts.FAILED}: $reason", RowAction.Retry, current)
 }
 
 private fun refreshOf(link: LinkState?, interval: RefreshInterval, updatedAtMillis: Long?, nowMillis: Long): RefreshSectionState =

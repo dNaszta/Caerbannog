@@ -254,11 +254,11 @@ class TopologyViewModel(
         link = newLink
         source = newSource
         loop.cancel()
-        if (newLink is LinkState.Failed && newLink.reason == ConnectionFailureReason.CONNECTION_LOST) {
+        if (newLink is LinkState.Failed && newLink.isLost) {
             // D2: the rows of the last load stay, marked stale, with the banner.
             if (currentRows() != null) {
                 stale = true
-                banner = newLink.reason
+                banner = newLink.lostBanner
             }
         } else {
             clearData(newSource)

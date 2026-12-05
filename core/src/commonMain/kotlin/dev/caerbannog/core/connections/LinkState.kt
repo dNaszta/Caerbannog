@@ -15,7 +15,25 @@ sealed interface LinkState {
     data class Connected(override val name: String) : LinkState
 
     /** Connect did not succeed; nothing is held. [reason] is plain text without secrets. */
-    data class Failed(override val name: String, val reason: String) : LinkState
+    data class Failed(override val name: String, val reason: String) : LinkState {
+        /**
+         * The one shared predicate of "the link was lost, data goes stale" (M10-10): true for [ConnectionFailureReason.CONNECTION_LOST] and
+         * [ConnectionFailureReason.TOKEN_EXPIRED] only. A refused sign-in never held a connection, so nothing goes stale for it.
+         */
+        val isLost: Boolean
+            get() = reason == ConnectionFailureReason.CONNECTION_LOST || reason == ConnectionFailureReason.TOKEN_EXPIRED
+
+        /**
+         * The banner the stream list, Topology and clients screens show for a lost link: the reason for a lost connection, the frame 5 text of
+         * `Main.dc.html` for an expired token. Null when the link is not lost.
+         */
+        val lostBanner: String?
+            get() = when (reason) {
+                ConnectionFailureReason.CONNECTION_LOST -> reason
+                ConnectionFailureReason.TOKEN_EXPIRED -> ConnectionNotes.TOKEN_EXPIRED_BANNER
+                else -> null
+            }
+    }
 }
 
 /** Plain-language reasons of [LinkState.Failed]; the texts are pinned by feature 13. */
@@ -32,12 +50,37 @@ object ConnectionFailureReason {
     /** D2 (decided 2026-11-04): a data call found the broker unreachable while connected. */
     const val CONNECTION_LOST: String = "Connection lost"
 
+    /** M10-10 (D-C, mockup `Main.dc.html` frame 1): a live connection the broker closed because its token expired (`credential expired`, code 320). Certain, so the chip may say so. */
+    const val TOKEN_EXPIRED: String = "Token expired"
+
+    /**
+     * M10-10 (D-A (a), frame 3): a fresh connect the broker refused with 401 while the saved password is token-shaped (SecretGuard JWT shape, no decoding).
+     * An expired token and a wrong one give the same 401, so the app never says "expired" here.
+     */
+    const val SIGN_IN_REFUSED: String = "Sign-in refused"
+
     // For an unexpected gateway failure; the exception text is never shown (it could carry a secret).
     internal const val UNEXPECTED: String = "The connection could not be opened"
 }
 
 /** Texts shown next to a connection; shared so core and screens cannot drift. */
 object ConnectionNotes {
+    /** The sentence the Access tabs show as their connection banner for an expired token (feature 23, Access.dc.html P12). */
+    const val TOKEN_EXPIRED_CLOSED: String = "The broker closed the connection because the token expired."
+
+    /** Main.dc.html frame 5: the banner of the stream list, Topology and clients for an expired token. */
+    const val TOKEN_EXPIRED_BANNER: String =
+        "Token expired. $TOKEN_EXPIRED_CLOSED The data below is the last that was read. " +
+            "Get a new token and update the password in the connection settings, then Retry."
+
+    /** M10-10 popup sentence under the chip row "Token expired" (frame 1, wording of Access.dc.html P12). */
+    const val TOKEN_EXPIRED_DETAIL: String =
+        "The broker closed the connection because the token expired. Get a new token and update the password in the connection settings, then Retry."
+
+    /** M10-10 popup sentence under the chip row "Sign-in refused" (frame 3). */
+    const val SIGN_IN_REFUSED_DETAIL: String =
+        "The token may have expired or be wrong. Check the token saved as this connection's password in the connection settings."
+
     const val SETTINGS_CHANGED: String = "Connection settings changed. Connect again."
     const val HOST_NAME_NOT_VERIFIED: String = "Host name is not verified."
 

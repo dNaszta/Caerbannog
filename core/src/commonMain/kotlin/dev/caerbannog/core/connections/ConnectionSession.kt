@@ -1,5 +1,6 @@
 package dev.caerbannog.core.connections
 
+import dev.caerbannog.core.access.SecretGuard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -114,6 +115,19 @@ class ConnectionSession(
             if (t.byName[name] == token) t to s.copy(statuses = s.statuses + (name to PermissionCheckStatus.Done(result))) else null
         }
         return result
+    }
+
+    /**
+     * M10-10: whether the password saved for [name] has the JWT shape (a shape test, never decoded). Read from the keychain only to choose the wording of a
+     * refused sign-in; the value is not kept or returned. False when there is none or the keychain fails.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    internal suspend fun savedPasswordIsTokenShaped(name: String): Boolean = try {
+        secretStore.retrieve(name)?.let(SecretGuard::isTokenShaped) ?: false
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
     }
 
     // The one documented broad catch, at the boundary: nothing a checker or keychain does may escape and

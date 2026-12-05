@@ -101,9 +101,13 @@ fun main() = application {
                 AppDestination.Access -> AccessWindowContent(composition, control)
                 else -> {
                     val access by composition.access.state.collectAsState()
+                    val connections by composition.viewModel.state.collectAsState()
+                    // Collected so the cards follow the link; only the held profile has a state, the others read Disconnected.
+                    val link by composition.active.state.collectAsState()
+                    val links = remember(link, connections.profiles) { connections.profiles.associate { it.name to composition.active.stateOf(it.name) } }
                     ConnectionsScreen(
                         composition.viewModel, control, composition.control, onNavigate = composition.navigation::open,
-                        notice = access.leaveNotice, onNoticeShown = composition.access::noticeShown,
+                        notice = access.leaveNotice, onNoticeShown = composition.access::noticeShown, links = links,
                     )
                 }
             }

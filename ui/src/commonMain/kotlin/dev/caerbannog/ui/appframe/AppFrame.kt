@@ -92,12 +92,14 @@ private fun ChipIcon.appIcon(): AppIcon = when (this) {
     ChipIcon.LinkOff -> AppIcon.LinkOff
     ChipIcon.Sync -> AppIcon.Sync
     ChipIcon.Error -> AppIcon.Error
+    ChipIcon.KeyOff -> AppIcon.KeyOff
+    ChipIcon.Block -> AppIcon.Block
 }
 
 @Composable
 private fun ChipIcon.tint(): Color = when (this) {
     ChipIcon.Link -> OkGreen
-    ChipIcon.Error -> MaterialTheme.colorScheme.error
+    ChipIcon.Error, ChipIcon.KeyOff, ChipIcon.Block -> MaterialTheme.colorScheme.error
     ChipIcon.Sync, ChipIcon.LinkOff -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
@@ -123,9 +125,27 @@ fun ConnectionChip(chip: ConnectionChipState, onClick: () -> Unit, modifier: Mod
         Text(chip.text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).widthIn(min = 96.dp))
         chip.stateText?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
         chip.pill?.let { PermissionPillView(it, Modifier.testTag("chipPill")) }
+        chip.reasonPill?.let { ReasonPill(it) }
         if (chip.notEncrypted) NotEncryptedNote("chipNotEncrypted", MaterialTheme.typography.labelMedium)
         ConnectionIcon(AppIcon.ArrowDropDown, IconSize)
     }
+}
+
+/** The red reason pill of a refused or expired sign-in (Main.dc.html frames 1 to 4); the text comes from core, the chip's own label already says it. */
+@Composable
+private fun ReasonPill(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onErrorContainer,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .testTag("chipReasonPill")
+            .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
 }
 
 /** The popup content: Connections section, Stream list refresh section, Manage connections. [onDismiss] on Escape. */
@@ -205,7 +225,7 @@ private fun EmptyConnections(text: String, events: ConnectionControlEvents) {
 
 @Composable
 private fun ConnectionRow(row: ConnectionRowState, events: ConnectionControlEvents, onDismiss: () -> Unit, entryModifier: Modifier) {
-    val failed = row.icon == ChipIcon.Error
+    val failed = row.icon == ChipIcon.Error || row.icon == ChipIcon.KeyOff || row.icon == ChipIcon.Block
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -224,6 +244,9 @@ private fun ConnectionRow(row: ConnectionRowState, events: ConnectionControlEven
                 style = MaterialTheme.typography.bodySmall,
                 color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            row.detail?.let {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("popupDetail:${row.name}"))
+            }
             row.note?.let {
                 Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("popupNote:${row.name}"))
             }

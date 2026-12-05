@@ -103,16 +103,18 @@ class ConnectionControlStateTest {
     }
 
     @Test
-    fun `failed - error icon and border, the name, no pill, the reason as tooltip`() {
+    fun `failed - error icon and border, the name, no permission pill, the reason as tooltip, pill and label`() {
         val chip = state(LinkState.Failed("uat-eu", "Credentials were refused")).chip
 
         assertEquals(ChipState.Failed, chip.kind)
         assertEquals(ChipIcon.Error, chip.icon)
         assertTrue(chip.errorBorder)
         assertEquals("uat-eu", chip.text)
-        assertNull(chip.pill, "a failed connection shows no pill, even when its check answered")
+        assertNull(chip.pill, "a failed connection shows no permission pill, even when its check answered")
         assertEquals("Credentials were refused", chip.tooltip)
-        assertEquals("Connection uat-eu, Failed. Open connection menu", chip.accessibleLabel)
+        // M10-10 (ruling 3, 2026-12-03): the refusal reasons are named in the chip, so the label says the reason instead of "Failed".
+        assertEquals("Credentials were refused", chip.reasonPill)
+        assertEquals("Connection uat-eu, Credentials were refused. Open connection menu", chip.accessibleLabel)
     }
 
     @Test

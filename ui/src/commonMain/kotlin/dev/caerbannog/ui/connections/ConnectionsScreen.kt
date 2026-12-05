@@ -71,6 +71,7 @@ import dev.caerbannog.core.connections.ConnectionProfileInput
 import dev.caerbannog.core.connections.ConnectionsState
 import dev.caerbannog.core.connections.ConnectionsViewModel
 import dev.caerbannog.core.connections.DeclaredPermissions
+import dev.caerbannog.core.connections.LinkState
 import dev.caerbannog.core.connections.DeclaredPermissionsEdit
 import dev.caerbannog.core.connections.PermissionBanner
 import dev.caerbannog.core.connections.PortKind
@@ -101,6 +102,8 @@ fun ConnectionsScreen(
     /** M10-02: a one-line notice from another screen (the Access view needs a 4.x broker), shown above the content; [onNoticeShown] when it leaves. */
     notice: String? = null,
     onNoticeShown: () -> Unit = {},
+    /** M10-10: the link state of each saved profile (`ActiveConnection.stateOf(name)`); a failed one draws its panel line on the card. */
+    links: Map<String, LinkState> = emptyMap(),
 ) {
     val state by viewModel.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -124,6 +127,7 @@ fun ConnectionsScreen(
                 state = state,
                 onSelect = viewModel::selectConnection,
                 connectedName = control?.chip?.takeIf { it.kind == ChipState.Connected }?.text,
+                links = links,
                 editPanel = { panelModifier ->
                     EditPanel(
                         state = state,
