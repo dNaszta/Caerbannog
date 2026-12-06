@@ -3,6 +3,8 @@
 Milestone: M9    Depends on: M9-03, M9-04 (M9-00b is NOT a dependency of this task: the one sentence that needs S-D is cut, see Open points)    Size: S
 
 ## Status
+
+**Closed 2026-12-06: merged to main (652c42a6, 2026-11-16), shipped in 1.1.0.** Anything below that says "pending merge", "not merged" or "ready to merge" was true when written and is history.
 - Reconciled 2026-11-17: this task is merged into `main` (652c42a, 2026-11-16); statements below about waiting for a merge, an unpushed branch or an owner's merge word are history.
 - Step 1 (brief, architect), round 0, 2026-11-16: brief changed. The spike M9-00b has not run (no container runtime), so the task starts without it: the explaining sentence is worded neutrally, with no claim about the broker; the S-D sentence is deferred (see Open points). The M9-06 follow-up F1 and the layout items are folded in. No open product question; one wording is listed for the owner's review.
 

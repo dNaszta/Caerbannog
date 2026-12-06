@@ -3,6 +3,8 @@
 Milestone: M10    Depends on: M10-04g (merged, main 18bec973)    Size: S (under half a day)
 
 ## Status
+
+**Closed 2026-12-06: merged to main (c1fda166, 2026-12-01), shipped in 1.2.0.** Anything below that says "pending merge", "not merged" or "ready to merge" was true when written and is history.
 Step 1 (brief, architect, 2026-12-01, branch `M10-04g-b-notices-build-inputs`, from main 18bec973): brief written. Nothing built or tested in step 1. Open points decided by the architect ("use recommended"); no product question.
 
 Step 2 (senior-developer, 2026-12-01): F1 and F4 built, ready for test and review. `desktopApp/build.gradle.kts`: `tasks.test` declares the `prepareShippedNotices` output, `.gitattributes` and `.github/workflows/package.yml` as inputs; `prepareAppResources` and `createDistributable` (both matched by name) declare the `prepareShippedNotices` output as input. Red check F1: `:desktopApp:test` twice, second UP-TO-DATE; after each one-at-a-time edit of `licenses/APACHE-2.0.txt` (one byte), `THIRD_PARTY_NOTICES.md`, `.gitattributes`, `package.yml` (blank line) the test task executed and passed; all edits reverted. Red check F4: the one-line try on `prepareAppResources` alone was not enough (it reran, but `createDistributable` stayed UP-TO-DATE and `cmp` said EOF); adding the same input on `createDistributable` fixed it: after a one-byte edit `createDistributable` ran without `--rerun-tasks` and `cmp` of the shipped `APACHE-2.0.txt` with the repo file was equal, also equal after the revert. No docs line needed. F2: not checked (no Windows machine), leave for the first Windows packaging run. F3: pending first CI run. No test added or trimmed.

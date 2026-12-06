@@ -18,9 +18,10 @@ Built with Kotlin and Compose Multiplatform (JVM desktop). Supports RabbitMQ 4.x
 - **Topology planner:** build a plan step by step (queues, exchanges, bindings, streams with an optional response stream, policies, a dead-lettering recipe, MQTT routes with a test message, headers bindings), see it as a graph, check it read-only against the broker, and save it as an ordinary migration file; or open a pending migration file as steps with Edit steps. Nothing is written to the broker until you apply the saved file on the Migrations screen.
 - **Migrations:** export and apply topology as versioned JSON migration files from a folder you choose; dry run first, history per connection, conflicts never overwrite anything.
 - **Queue message inspection:** peek at the first messages of a queue through the management API in requeue mode; they are returned to the queue and shown as "Not acknowledged (requeued)".
+- **Access (read only):** who you are on the broker (user, tags, virtual hosts), the permission patterns per virtual host with a "can this user do X?" preview, the sign-in method, and the clients connected right now by user. It changes nothing and hides anything that looks like a secret. Needs RabbitMQ 4.x.
 - **Global search** across streams, queues and exchanges by name.
 - **Migrate from RabbitMQ 3.x:** analyse a 3.x broker (live, or from an exported `definitions.json`), read a compatibility report, review the proposed 4.x fixes, generate ordinary migration files (including virtual hosts, users and permissions), and move the messages of a queue with a broker-side Shovel. See [Migrating from RabbitMQ 3.x to 4.x](#migrating-from-rabbitmq-3x-to-4x) and [`docs/MIGRATING_FROM_3X.md`](docs/MIGRATING_FROM_3X.md).
-- **MCP server** (`mcp-server`): exposes profiles, stream and queue catalogs, inspection and the read-only 3.x tools to AI agents over stdio, with the same safety rules (see [MCP server](#mcp-server)).
+- **MCP server** (`mcp-server`): exposes profiles, stream and queue catalogs, inspection, the read-only 3.x tools and the read-only access tools to AI agents over stdio, with the same safety rules (see [MCP server](#mcp-server)).
 
 ## Safety
 

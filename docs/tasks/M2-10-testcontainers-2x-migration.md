@@ -31,6 +31,8 @@ Test source set only. The container for "plugin missing" (Q7) still starts with 
 Tests green twice, no unrelated changes, spec Risks updated, task index row updated.
 
 ## Status
+
+**Closed 2026-12-06: merged to main (b1f1a981, 2026-11-19), shipped in 1.1.1.** Anything below that says "pending merge", "not merged" or "ready to merge" was true when written and is history.
 Step 3 (senior developer, 2026-11-19): built, ready for test. Test source set and `data-rabbit/build.gradle.kts` only; no production code.
 - Dependency: Testcontainers BOM 2.0.5 (released 2026-04-20, the newest release older than two weeks; MIT), artifacts `testcontainers`, `testcontainers-junit-jupiter`, `testcontainers-rabbitmq`. Only `data-rabbit` uses Testcontainers (mcp-server, acceptance-tests, dev-seed do not). `THIRD_PARTY_NOTICES.md` updated.
 - Code: `org.testcontainers.rabbitmq.RabbitMQContainer` in all 59 usages (import swap). The one shared factory already existed (`RabbitContainers.kt`, `brokerWithPlugins`); it now copies an `enabled_plugins` file (`[rabbitmq_management,<plugins>].`) with `withCopyToContainer(Transferable.of(...))` instead of running `rabbitmq-plugins enable` after start; the file lists `rabbitmq_management` because it replaces the image's own. Q7 "plugin missing" container still gets only `rabbitmq_stream` (plus management). Spike test Q6 (asserted the 1.x `@Deprecated`) deleted as the brief says.

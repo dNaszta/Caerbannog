@@ -40,6 +40,8 @@ Step 2 (test developer, 2026-12-02): tests first, red.
 - (3) Done: `McpServerTest` "a cancelled tool call is rethrown and not answered as a JSON-RPC internal error": the Access tools rethrow `CancellationException`, a provider that throws it reaches the outer catch; the test is red (the server answers -32603). Fix: `catch (e: CancellationException) { throw e }` before `catch (e: Exception)` (McpServer line 451).
 
 ## Status
+
+**Closed 2026-12-06: merged to main (e1836dde, 2026-12-03), shipped in 1.2.0.** Anything below that says "pending merge", "not merged" or "ready to merge" was true when written and is history.
 Briefed 2026-12-02. Corrected 2026-12-02 after step 2 (item 2: delete the unreachable branch, `capped` returns unconditionally with a why-comment). Items 1 and 3 confirmed as written.
 
 Step 3 (senior developer, 2026-12-02): built. (1) `profileNotFound` redacts then cuts. (2) `capped` branch and `OUTPUT_TOO_LARGE` deleted, why-comment on `capped`. (3) `CancellationException` rethrown in `McpServer`. Red-to-green: `AccessToolLimitsTest`, the `McpAccessToolsTest` profile-name tests and the `McpServerTest` cancelled-call test pass. OPEN: the existing M10-08 test `McpAccessToolsTest` "a cancellation from the connection is not turned into a tool result" (line 924) now fails with the rethrown `CancellationException` (it called `handleRequest` bare and passed only because the server answered -32603). It contradicts the new `McpServerTest` rule; the test developer must wrap it in `assertFailsWith<CancellationException>` (not edited by the senior developer). mcp-server: 118 of 119 pass until then.
