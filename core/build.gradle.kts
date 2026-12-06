@@ -18,7 +18,7 @@ kotlin {
         // or network code, so it stays within core's "zero RabbitMQ/network imports" rule.
         commonMain.dependencies {
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
         }
         // M10-04 (owner decision 2026-11-27, PD-2 b, OQ-1 option A): RE2/J reads the permission patterns for the match preview, behind
         // `PatternEngine` (`expect fun defaultPatternEngine()`). jvmMain only: commonMain stays free of the library. BSD-3-Clause, see
