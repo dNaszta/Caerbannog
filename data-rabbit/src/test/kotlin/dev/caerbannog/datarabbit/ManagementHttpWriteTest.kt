@@ -128,12 +128,17 @@ class ManagementHttpWriteTest {
         }
     }
 
+    /** A reply for a failure message: the type and the status only, never a body or header that could carry a secret. */
+    private fun describe(reply: ManagementReply): String = if (reply is ManagementReply.Response) "Response(status=${reply.status})" else reply::class.simpleName ?: reply.toString()
+
     @Test
     fun `a TLS profile never falls back to plain, a plain port gives NoTlsAnswer and no HTTP reaches it`() {
         PlainManagementServer(answerGarbageWith400 = true).use { server ->
-            assertEquals(ManagementReply.NoTlsAnswer, overTls(server.port, null) { it.put("https://127.0.0.1:${server.port}/api/queues/%2F/q", "{}") })
-            assertEquals(ManagementReply.NoTlsAnswer, overTls(server.port, null) { it.delete("https://127.0.0.1:${server.port}/api/queues/%2F/q") })
-            assertEquals(emptyList<PlainManagementServer.Seen>(), server.seen, "the credential or body reached a plain port")
+            val putReply = overTls(server.port, null) { it.put("https://127.0.0.1:${server.port}/api/queues/%2F/q", "{}") }
+            assertEquals(ManagementReply.NoTlsAnswer, putReply, "put to a plain port: reply was ${describe(putReply)}; the server saw ${server.seen.size} request(s)")
+            val deleteReply = overTls(server.port, null) { it.delete("https://127.0.0.1:${server.port}/api/queues/%2F/q") }
+            assertEquals(ManagementReply.NoTlsAnswer, deleteReply, "delete to a plain port: reply was ${describe(deleteReply)}; the server saw ${server.seen.size} request(s)")
+            assertEquals(emptyList<PlainManagementServer.Seen>(), server.seen, "the credential or body reached a plain port: saw ${server.seen.map { "${it.method} ${it.rawPath}" }}")
         }
     }
 

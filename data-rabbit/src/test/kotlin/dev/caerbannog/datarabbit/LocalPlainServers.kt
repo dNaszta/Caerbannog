@@ -50,6 +50,9 @@ internal class PlainManagementServer(
                 raw.reset()
                 if (n > 0 && head[0].toInt().toChar() !in 'A'..'Z') {
                     it.getOutputStream().apply { write("HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n".toByteArray()); flush() }
+                    // Closing a socket with unread bytes (the rest of the ClientHello) sends a TCP RST, which can destroy the 400 before the
+                    // client reads it and turn "NoTlsAnswer" into "connection reset". Half-close, then drain until the client hangs up.
+                    runCatching { it.shutdownOutput(); val sink = ByteArray(4096); while (raw.read(sink) >= 0) { /* discard */ } }
                     return@use
                 }
             }
