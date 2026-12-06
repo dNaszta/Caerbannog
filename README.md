@@ -90,6 +90,7 @@ Details and limits: [`docs/MIGRATING_FROM_3X.md`](docs/MIGRATING_FROM_3X.md#movi
 | `caerbannog_publish_test_message` | publishes one test message to a stream, exchange or queue |
 | `caerbannog_list_mqtt_clients`, `caerbannog_publish_mqtt` | MQTT client sessions and subscriptions; publishes a test message over MQTT |
 | `caerbannog_analyze_3x_definitions` | the 3.x compatibility report of a 3.x profile or of a definitions file, one page of findings at a time; read only |
+| `caerbannog_get_access_summary`, `caerbannog_check_access`, `caerbannog_list_clients` | the connection user's tags, virtual hosts and sign-in method (patterns for an administrator), a predicted permission check, and clients by user; read only, secrets hidden |
 | `caerbannog_list_shovels` | the Shovels of a 4.x connection with state and counts; never an address or credential |
 
 There is no MCP tool that creates or removes a Shovel, applies a migration or returns a password hash. The server is started over stdio (`./gradlew :mcp-server:run`); wire it into your agent as a stdio command in the way your client documents.
