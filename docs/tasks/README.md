@@ -10,52 +10,46 @@ One line per task. Status vocabulary: `done (merged, <merge commit>, <date>)`, `
 
 - **Released:** `v1.2.0` (main `79c1f472`, all four installers attached; notes in `docs/RELEASE_NOTES_1.2.0.md`). It carries the whole M10 Access view (`M10-00` to `M10-10g`, all merged). 1.1.1 and 1.1.0 (M9) are older tags. Every task branch is merged except `M10-10c` (dropped) and dependency bumps.
 - **Not yet accepted by the owner:** the formal acceptance of M10 (and of M9, still unrecorded); the owner's review of the Access mockup `docs/ux/Access.dc.html` as a whole; the by-eye checks in "Open owner decisions" below (M9 dashed edge, Edit steps screens, `M9-10b` real window, `M9-12b` layout choice).
-- **Open optional follow-ups (the one list):** `M10-05b`, `M10-06c`, `M10-06d`, `M10-07d`, `M10-09b`, `M10-09c`, `M10-10d`, `M10-10e` (see the table "Open follow-ups" below), and the open M9 follow-ups in the same table (`M9-08c` to `M9-08f`, `M9-09b`, `M9-10c`, `M9-10d`, `M9-10f`, `M9-12b`, `M9-07d`, `M9-14c-f1`, `M9-00a-b`, `M9-00b-d`). Also still open from older work: `M2-20`, `M8-06f`, `M5-09`, `M1-13`, `F-C2`.
+- **TBD (parked ideas and optional follow-ups, none ordered, none urgent):** `M10-05b`, `M10-06c`, `M10-06d`, `M10-07d`, `M10-09b`, `M10-10d`, `M10-10e`, `M10-04f-b`, `M10-02c`, the `M10-04f` Permissions-tab holder, and the optional M9, M2, M8, M5 and M1 rows (`M9-08c` to `M9-08f`, `M9-09b`, `M9-10c`, `M9-10d`, `M9-10f`, `M9-12b`, `M9-07d`, `M9-14c-f1`, `M9-00a-b`, `M9-00b-d`, `M2-20`, `M8-06f`, `M5-09`, `M1-13`, `F-C2`); all in the table "TBD" below. "Open" is kept only for owner actions: see the previous bullet.
 - **Where finished work is:** the per-milestone tables below (M10 has its own table after M9) and the "Archive (done)" section at the end, which keeps the verbatim M10 working notes.
 
 ## Backlog (actual, 2026-12-06)
 
-Reconciled against git on 2026-12-06 (`main` `79c1f472`, tag `v1.2.0`). Rows of finished tasks live in the milestone tables and in the archive; the table below holds only work that is still open. `M10-09c` and `M10-10d`, `M10-10e` have no brief file; their text is in the review notes of `M10-09` and `M10-10`, `M10-10p2` (grep the id).
+Reconciled against git on 2026-12-06 (`main` `79c1f472`, tag `v1.2.0`). Rows of finished tasks live in the milestone tables and in the archive; the table below holds parked work with status TBD. `M10-09b`, `M10-10d` and `M10-10e` have no brief file; their text is in the review notes of `M10-09`, `M10-10` and `M10-10p2` (grep the id).
 
-### Open follow-ups
+### TBD (parked ideas and optional follow-ups, none ordered)
 
-Follow-ups are not blockers of anything. The M9 main line was released in 1.1.0 and the M10 line in 1.2.0.
+Status of every row below is TBD: not scheduled, not blocking anything, to be picked up only when the owner says so. The M9 main line was released in 1.1.0 and the M10 line in 1.2.0.
 
-| Milestone | Task | Size | Waits on |
+| Milestone | Task | Size | Status |
 | --- | --- | --- | --- |
-| M10 | `M10-05b` Sign-in tab visual polish to the mockup (`M10-05b-sign-in-tab-polish.md`), owner may drop | S | briefed, not built |
-| M10 | `M10-06c` Clients tab: virtual host chip, two-chip queue header, loader re-read on source change (`M10-06c-clients-virtual-host-chip.md`), owner may drop | S | briefed, not built |
-| M10 | `M10-06d` Clients tab: narrow header wrap, TLS-off cell (`M10-06d-clients-narrow-and-cells.md`) | S | briefed, not built |
-| M10 | `M10-07d` Clients tab: stream and MQTT table visual polish (`M10-07d-clients-stream-visual-polish.md`), owner may drop | S | briefed, not built |
-| M10 | `M10-09b` optional second-container check of the gate on RabbitMQ 4.0.9 (decided not now in the `M10-09` step 5 review; no release depends on it) | S | no brief file; text in `M10-09-gate-access-on-a-real-broker.md` Status |
-| M10 | `M10-09c` named by the owner as an open follow-up, but NO definition of this id exists in the repo (the `M10-09` review mentions a unit test for a binding without `source` and a scan of the `source`-less case, unnamed) | S | no brief file; owner to say what it is, or drop the id |
-| M10 | `M10-10d` hint for a token-shaped password on the other failed-connect screens (`AccessTexts.connectFailureMessage/Detail`), optional | S | no brief file; see `M10-10-chip-token-expired.md` |
-| M10 | `M10-10e` KDoc placement in `McpServer` and one hint-line helper, optional | S | no brief file; see `M10-10p2-token-expiry-live.md` |
-| M10 | Also open, not in the owner's list: `M10-04f-b` (test only: chip clicks in Locked and TokenUser keep the derived verdict), `M10-02c` (idea: tab row on NotConnected frames), the `M10-04f` Permissions-tab holder (deferred to the next Access tab) | S | no briefs |
-| M2 | `M2-20` one clear failure message when the local dev broker is missing for `RealBrokerM5GateTest` and `RealBrokerMqttIntegrationTest` | S | briefed (`M2-20-dev-broker-precondition.md`), not merged |
-| M9 | `M9-08d` retention column, detail and MCP show the byte limit too (Retention `7D, 1 MB`, additive `maxLengthBytes`; five `@m9-08d` scenarios held with `@needs-M9-08d`) | S | nothing (briefed, ready; owner chose b on 2026-11-17) |
-| M9 | `M9-08c` wizard Cancel and Next reachable at 1280 x 420, font scale 1.5 (measure the base first) | S | nothing (briefed) |
-| M9 | `M9-08e` live checks for the policy claims `M9-08` left unmeasured | S | nothing (briefed) |
-| M9 | `M9-08f` policy step polish (keep last good names on a failed re-read, `canAddSetting` in core, labels into `PlannerTexts`) | XS | nothing (briefed) |
-| M9 | `M9-09b` live test of the own-argument read, helper rename, dashed-edge pixel check | S | nothing (briefed) |
-| M9 | `M9-12b` Migrations action row wraps at narrow widths (1000 px / font 1.5); also the `MigrationFile` import nit | S | nothing (briefed; owner layout choice pending, build on wrap) |
-| M9 | `M9-10f` AMQP publish dialog: bounded banners, gutter only on overflow | S | nothing (briefed) |
-| M9 | `M9-10d` radio label `Kind (optional, narrows the list)` | XS | nothing (decided yes) |
-| M9 | `M9-14c-f1` executor pre-read of a non-stream body | XS | nothing (no brief) |
-| M9 | `M9-00a-b` spike test hardening | S | nothing |
-| M9 | `M9-00b-d` undecodable property types | S | spike first (no brief file) |
-| M9 | `M9-10c` MQTT exchange hint | S | optional, unscheduled |
-| M9 | `M9-07d` graph notes out of view | S | optional |
-| M8 | `M8-06f` review view model cleanup | M | nothing |
-| M5 | `M5-09` read-only migration MCP tools (list, dry run) | S | nothing |
-| M1 | `M1-13` unreadable `connections.json` (owner chose option B, 2026-11-09) | M | nothing |
-| M2 | `F-C2` lazy stream list | S/M | nothing (spike first) |
-| M8 | `M8-15` shovel direct destination refused on RabbitMQ 4.4.1 for a non-administrator: block with a message (owner decision A, 2026-11-19) | S/M | none; parallel with `M2-18`; turns `RealBrokerM8ShovelTest` and S-F green; done (merged, `7e4358a3`), in release 1.1.1 |
-| M2 | `M2-18` split `brokerTest` into regression and spike tasks with own CI steps and measured timeouts, Q3 clock point, Podman once | M | done (merged, `c9dbe8d7`; accepted with follow-ups 2026-11-20; limits 25 and 45 min, job 80); two green CI dispatches on main (runs 45142874050, 45149416954); red-step demo and Podman run still open; in release 1.1.1 |
-| M2 | `M2-19` pin live-test images (`BrokerImages`: 4.4.1, 3.13.7, ladder 4.0.9 to 4.3.8), dev compose files, bump procedure in `dev/README.md`, one non-blocking floating-tag CI job (owner decision B) | S/M | `M2-18` and `M8-15` merged first; done (merged, `567e3357`; accepted with follow-ups 2026-11-20, see the brief's Status; in release 1.1.1); also carries the `M8-15` view-model fix (own commit), decision 2026-11-20 |
-| M2 | `M2-21` five UI layout tests red on the Linux CI runner (runs 44728029485, 44631907581, 45074151122): diagnosis by font and measurement, product or test fix, font pinned in the rig | M | none; briefed 2026-11-22; implemented 2026-11-23 (app bar spacing, FlowRow action row, AppBar title gives way, assertIntact, D3 loosened; F2 test 2 split to M2-21b); reviewed 2026-11-23: accepted with follow-ups (add two assertions to `MigrationsAppBarUiTest`); owner to glance at the 2 dp app bar spacing; done (merged, `213d506e`), in release 1.1.1 |
-| M2 | `M2-21b` Migrations detail panel about 100 px wide at 800 px window width (F2 test 2 stays `@Disabled`): stack list and detail below a width, or a minimum window size | S/M | M2-21; briefed 2026-11-23; owner chose A; implemented 2026-11-23 (page stacks under 672 dp, `migrationsLayoutFor`); the "hang" was a test artefact (stand-in doubled the drawer); reviewed 2026-11-23: accepted with follow-ups, follow-ups done; refusal button wrap at font scale 1.5 fixed 2026-11-23 (stack threshold follows the font scale, 752 dp at 1.5; test enabled); re-reviewed 2026-11-23: accepted with follow-ups (owner FYI: at font scale 1.5 windows under 1032 px stack); done (merged, `9fbbd1d7`), in release 1.1.1 |
-| Ideas, no brief | `M2-17e`, `M2-17f`, `M2-TESTHYGIENE-05`, `M2-TESTHYGIENE-06`, `M8-05c`, `M8-09b`, `M8-12b-polish` | S | a trigger named in the old status text (see `STATUS-HISTORY.md`) |
+| M10 | `M10-05b` Sign-in tab visual polish to the mockup (`M10-05b-sign-in-tab-polish.md`), owner may drop | S | TBD (briefed, not built) |
+| M10 | `M10-06c` Clients tab: virtual host chip, two-chip queue header, loader re-read on source change (`M10-06c-clients-virtual-host-chip.md`), owner may drop | S | TBD (briefed, not built) |
+| M10 | `M10-06d` Clients tab: narrow header wrap, TLS-off cell (`M10-06d-clients-narrow-and-cells.md`) | S | TBD (briefed, not built) |
+| M10 | `M10-07d` Clients tab: stream and MQTT table visual polish (`M10-07d-clients-stream-visual-polish.md`), owner may drop | S | TBD (briefed, not built) |
+| M10 | `M10-09b` TBD: optional 4.0.9 second-container check of the gate (`/api/nodes` shape on the oldest 4.x image). The unit cases for a binding without a `source` are part of this same TBD item: the empty-source case is already covered (`ManagementJsonMqttTest` "ignores the implicit default-exchange binding of a subscription queue"); a binding with the `source` key absent is not pinned by a separate test | S | TBD (no brief file; text in `M10-09-gate-access-on-a-real-broker.md` Status) |
+| M10 | `M10-10d` hint for a token-shaped password on the other failed-connect screens (`AccessTexts.connectFailureMessage/Detail`), optional | S | TBD (no brief file; see `M10-10-chip-token-expired.md`) |
+| M10 | `M10-10e` KDoc placement in `McpServer` and one hint-line helper, optional | S | TBD (no brief file; see `M10-10p2-token-expiry-live.md`) |
+| M10 | TBD ideas: `M10-04f-b` (test only: chip clicks in Locked and TokenUser keep the derived verdict), `M10-02c` (idea: tab row on NotConnected frames), the `M10-04f` Permissions-tab holder (deferred to the next Access tab) | S | TBD (no briefs) |
+| M2 | `M2-20` one clear failure message when the local dev broker is missing for `RealBrokerM5GateTest` and `RealBrokerMqttIntegrationTest` | S | TBD (briefed (`M2-20-dev-broker-precondition.md`), not merged) |
+| M9 | `M9-08d` retention column, detail and MCP show the byte limit too (Retention `7D, 1 MB`, additive `maxLengthBytes`; five `@m9-08d` scenarios held with `@needs-M9-08d`) | S | TBD (nothing (briefed, ready; owner chose b on 2026-11-17)) |
+| M9 | `M9-08c` wizard Cancel and Next reachable at 1280 x 420, font scale 1.5 (measure the base first) | S | TBD (nothing (briefed)) |
+| M9 | `M9-08e` live checks for the policy claims `M9-08` left unmeasured | S | TBD (nothing (briefed)) |
+| M9 | `M9-08f` policy step polish (keep last good names on a failed re-read, `canAddSetting` in core, labels into `PlannerTexts`) | XS | TBD (nothing (briefed)) |
+| M9 | `M9-09b` live test of the own-argument read, helper rename, dashed-edge pixel check | S | TBD (nothing (briefed)) |
+| M9 | `M9-12b` Migrations action row wraps at narrow widths (1000 px / font 1.5); also the `MigrationFile` import nit | S | TBD (nothing (briefed; owner layout choice pending, build on wrap)) |
+| M9 | `M9-10f` AMQP publish dialog: bounded banners, gutter only on overflow | S | TBD (nothing (briefed)) |
+| M9 | `M9-10d` radio label `Kind (optional, narrows the list)` | XS | TBD (nothing (decided yes)) |
+| M9 | `M9-14c-f1` executor pre-read of a non-stream body | XS | TBD (nothing (no brief)) |
+| M9 | `M9-00a-b` spike test hardening | S | TBD (nothing) |
+| M9 | `M9-00b-d` undecodable property types | S | TBD (spike first (no brief file)) |
+| M9 | `M9-10c` MQTT exchange hint | S | TBD (optional, unscheduled) |
+| M9 | `M9-07d` graph notes out of view | S | TBD (optional) |
+| M8 | `M8-06f` review view model cleanup | M | TBD (nothing) |
+| M5 | `M5-09` read-only migration MCP tools (list, dry run) | S | TBD (nothing) |
+| M1 | `M1-13` unreadable `connections.json` (owner chose option B, 2026-11-09) | M | TBD (nothing) |
+| M2 | `F-C2` lazy stream list | S/M | TBD (nothing (spike first)) |
+| Ideas, no brief | `M2-17e`, `M2-17f`, `M2-TESTHYGIENE-05`, `M2-TESTHYGIENE-06`, `M8-05c`, `M8-09b`, `M8-12b-polish` | S | TBD (a trigger named in the old status text (see `STATUS-HISTORY.md`)) |
 
 Done and merged, not listed above: `M9-08` (with `M9-08b`) `86ad0540`, `M9-09` `a926a453`, `M9-12` `bba34a63`.
 
@@ -336,7 +330,7 @@ Every row below is done and merged into `main` and shipped in `v1.2.0`, unless t
 | M10-10f-split-signin-refused-test | CI fix: test file split for the discovery guard | M10 | done (merged, df694ee1, 2026-12-05) |
 | M10-10g-flake-diagnostics | CI flake diagnostics | M10 | done (merged, 28f896b0, 2026-12-06) |
 
-Open optional follow-ups without a row above: `M10-09b`, `M10-09c`, `M10-10d`, `M10-10e` (see "Open follow-ups" at the top).
+TBD items without a row in the table above: `M10-09b`, `M10-10d`, `M10-10e` (see "TBD" at the top).
 
 ### M9 owner decisions and open questions
 
@@ -444,3 +438,8 @@ Rows moved here on 2026-12-06 so the Backlog holds only open work. Text is verba
 | M10 | `M10-10f` CI fix: `AccessSignInRefusedAtConnectTest` moved into its own file so the test discovery guard (one class per file) passes again | S | `M10-10p2` | Done 2026-12-05 (test developer): `:core:jvmTest` and `verifyTestDiscovery` green, no behaviour change; branch `M10-10f-split-signin-refused-test`, not merged. |
 | M10 | `M10-10g` CI flake diagnostics: two CI-flaky tests now print what they saw; plain-port test server drains before close, spike wait is per protocol and no longer swallowed | S | `M10-10f` | Done 2026-12-06 (test developer): `ManagementHttpWriteTest` and `RealBrokerAccessSpikeTest` green singly; branch `M10-10g-flake-diagnostics`, not merged. |
 | M9 | `M9-13` gate on a real broker (`RealBrokerM9GateTest`): done (merged, `cc4b1b40`, 2026-11-19); accepted at step 5 | M | none |
+| M8 | `M8-15` shovel direct destination refused on RabbitMQ 4.4.1 for a non-administrator: block with a message (owner decision A, 2026-11-19) | S/M | none; parallel with `M2-18`; turns `RealBrokerM8ShovelTest` and S-F green; done (merged, `7e4358a3`), in release 1.1.1 |
+| M2 | `M2-18` split `brokerTest` into regression and spike tasks with own CI steps and measured timeouts, Q3 clock point, Podman once | M | done (merged, `c9dbe8d7`; accepted with follow-ups 2026-11-20; limits 25 and 45 min, job 80); two green CI dispatches on main (runs 45142874050, 45149416954); red-step demo and Podman run still open; in release 1.1.1 |
+| M2 | `M2-19` pin live-test images (`BrokerImages`: 4.4.1, 3.13.7, ladder 4.0.9 to 4.3.8), dev compose files, bump procedure in `dev/README.md`, one non-blocking floating-tag CI job (owner decision B) | S/M | `M2-18` and `M8-15` merged first; done (merged, `567e3357`; accepted with follow-ups 2026-11-20, see the brief's Status; in release 1.1.1); also carries the `M8-15` view-model fix (own commit), decision 2026-11-20 |
+| M2 | `M2-21` five UI layout tests red on the Linux CI runner (runs 44728029485, 44631907581, 45074151122): diagnosis by font and measurement, product or test fix, font pinned in the rig | M | none; briefed 2026-11-22; implemented 2026-11-23 (app bar spacing, FlowRow action row, AppBar title gives way, assertIntact, D3 loosened; F2 test 2 split to M2-21b); reviewed 2026-11-23: accepted with follow-ups (add two assertions to `MigrationsAppBarUiTest`); owner to glance at the 2 dp app bar spacing; done (merged, `213d506e`), in release 1.1.1 |
+| M2 | `M2-21b` Migrations detail panel about 100 px wide at 800 px window width (F2 test 2 stays `@Disabled`): stack list and detail below a width, or a minimum window size | S/M | M2-21; briefed 2026-11-23; owner chose A; implemented 2026-11-23 (page stacks under 672 dp, `migrationsLayoutFor`); the "hang" was a test artefact (stand-in doubled the drawer); reviewed 2026-11-23: accepted with follow-ups, follow-ups done; refusal button wrap at font scale 1.5 fixed 2026-11-23 (stack threshold follows the font scale, 752 dp at 1.5; test enabled); re-reviewed 2026-11-23: accepted with follow-ups (owner FYI: at font scale 1.5 windows under 1032 px stack); done (merged, `9fbbd1d7`), in release 1.1.1 |
