@@ -308,8 +308,16 @@ class RealBrokerAccessSpikeTest {
                     runCatching { conns += accessAmqp(env, "arbitrary-name", shape.token, "/", "d-amqp-${shape.label}") }
                     runCatching { environment = streamEnv.build().also { e -> e.streamCreator().stream("d-st-${shape.label}").create(); e.producerBuilder().stream("d-st-${shape.label}").build() } }
                     runCatching { mqtt.connect(org.eclipse.paho.mqttv5.client.MqttConnectionOptions().apply { isCleanStart = true; userName = "arbitrary-name"; password = shape.token.toByteArray() }) }
-                    val expected = conns.size + (if (mqtt.isConnected) 1 else 0)
-                    runCatching { env.awaitJson("${shape.label}: connections visible", "/api/connections", 40) { r -> (r.arr?.count { it.jsonObject.field("name").isNotEmpty() } ?: 0) >= expected } }
+                    // wait per protocol: a bare count could be met by another connection while the stream one (listed by a slower stats path) is missing
+                    val wanted = buildList {
+                        if (conns.isNotEmpty()) add("AMQP 0-9-1")
+                        if (mqtt.isConnected) add("MQTT 5-0")
+                        if (environment != null) add("stream")
+                    }
+                    env.awaitJson("${shape.label}: connections visible ($wanted)", "/api/connections", 40) { r ->
+                        val seenProtocols = r.arr.orEmpty().map { it.jsonObject }.filter { it.field("name").isNotEmpty() }.map { it.field("protocol") }.toSet()
+                        wanted.all { it in seenProtocols }
+                    }
                     val all = env.http.get("/api/connections", env.guest)
                     val mine = all.arr.orEmpty().map { it.jsonObject }.filter { it.field("client_properties").contains("d-") || it.field("name").isNotBlank() }
                     val whoamiName = env.http.get("/api/whoami", AccessAuth.Bearer(shape.token)).obj?.field("name")
@@ -338,9 +346,9 @@ class RealBrokerAccessSpikeTest {
             "B/all-three" to "d-pref3", "B/sub-only" to "unknown", "B/client-id-only" to "unknown", "B/sub-and-client-id" to "unknown",
         )
         for ((key, user) in expected) {
-            assertEquals(user, observedWhoami[key], "$key: whoami names the same user as the connections")
+            assertEquals(user, observedWhoami[key], "$key: whoami names the same user as the connections; observedWhoami=$observedWhoami")
             for (protocolName in listOf("AMQP 0-9-1", "MQTT 5-0", "stream")) {
-                assertTrue(user in observedUsers.getValue("$key/$protocolName"), "$key $protocolName: expected user $user, saw ${observedUsers["$key/$protocolName"]}")
+                assertTrue(user in observedUsers.getValue("$key/$protocolName"), "$key $protocolName: expected user $user, saw ${observedUsers["$key/$protocolName"]}; observedUsers=$observedUsers")
             }
         }
     }
