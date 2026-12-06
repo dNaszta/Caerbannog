@@ -2,6 +2,8 @@
 
 Milestone: M9    Depends on: M9-00a (S-E), M9-03    Size: S
 
+**Closed 2026-12-06: merged to main (f61cdd43, 2026-11-17), shipped in 1.1.0.** Anything below that says "pending merge", "not merged" or "ready to merge" was true when written and is history.
+
 PLANNED 2026-11-15. Status: step 5 reviewed (architect, 2026-11-17): ACCEPTED WITH FOLLOW-UPS (0 blocker, 0 major), ready to merge; step 4 was pass with findings (0 blocker, 0 major, 2 minor, 1 idea). Decided 2026-11-15 (Q1): headers and topic exchanges are in the first version.
 
 ## Goal

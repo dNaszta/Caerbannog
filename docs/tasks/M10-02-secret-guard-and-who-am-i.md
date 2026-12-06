@@ -37,6 +37,8 @@ Which `/api/vhosts` fields exist for a non-admin is answered (S-A). The spike is
 Tests written first and passing, no unrelated changes, README rows and scenario tags updated, `task test` green (report what was not run).
 
 ## Status
+
+**Closed 2026-12-06: merged to main (98ff32fa, 2026-11-27), shipped in 1.2.0.** Anything below that says "pending merge", "not merged" or "ready to merge" was true when written and is history.
 Step 2 (tests first) done, round 0, branch `M10-02-secret-guard-and-who-am-i`. Red for the right reason: assertion failures only, no compile or setup error. Written: `SecretGuardTest` and `AccessViewModelTest` (core, `core/access`), `ManagementAccessGatewayTest` (data-rabbit, fixtures of M10-00), `FakeAccessGateway` (core-testing), the `@m10-02` steps (`acceptance-tests/.../accessview`, runner `RunAccessViewAcceptanceTest`) and 7 new scenarios in feature 22. Compile-only stubs in their final package (`core/access`: `SecretGuard`, `AccessGateway`, `AccessResult`, `WhoAmI`, `UnavailableAccessGateway`, `AccessState`, `AccessTexts`, `AccessViewModel`; `StreamSource.access` and `HeldConnection.access`; data-rabbit `ManagementAccessGateway`): the developer replaces their bodies, keeps their signatures unless the architect agrees. Still to wire by the developer: `ActiveConnection.guardedSource` (guarded `access`), the real gateway in `RabbitMqHeldConnection`, the drawer item, the screen. Compose UI test: not written, the composable does not exist; expected `testTag`s are in the test report (written when the screen step starts). No `@broker` check in this task (M10-09).
 
 ## Architect decisions at step 2 (2026-11-25, branch `M10-02-secret-guard-and-who-am-i`)

@@ -49,6 +49,8 @@ Note (architect, M9-00b step 3, 2026-11-16): the dead-letter part of the gate us
 
 ## Status
 
+**Closed 2026-12-06: merged to main (cc4b1b40, 2026-11-19), shipped in 1.1.0.** Anything below that says "pending merge", "not merged" or "ready to merge" was true when written and is history.
+
 Step 1 done (architect, 2026-11-19). Step 2 done (test-developer): `RealBrokerM9GateTest` written, GREEN at once (no red phase: every block is merged). Step 2b done (architect, 2026-11-19): the four questions answered (below). Step 3 (senior developer): NOT NEEDED, no production change or refactor is required. Step 4 done (test-developer, 2026-11-19): see "Step 4" below. NEXT: step 5 (architect verdict) and the merge proposal. All of M9-01 to M9-12, M9-14, M9-14b and M9-14c are merged on main bba34a63.
 Branch: `M9-13-gate-planner-on-a-real-broker` (worktree `.claude/worktrees/m9-13-test`)
 

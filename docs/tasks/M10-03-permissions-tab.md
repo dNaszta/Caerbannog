@@ -5,6 +5,8 @@ Milestone: M10    Depends on: M10-02 (merged), M10-02b (merged), M10-00 (S-B)   
 Branch: `M10-03-permissions-tab`
 
 ## Status
+
+**Closed 2026-12-06: merged to main (cf70819c, 2026-11-27), shipped in 1.2.0.** Anything below that says "pending merge", "not merged" or "ready to merge" was true when written and is history.
 Step 1 (brief) done (architect, 2026-11-27, main ed92ac65; PD-1 decided by the owner the same day). Step 2 (tests first) done (test developer, live capture on rabbitmq:4.4.1-management; tests red for the right reasons); architect rulings on its report in "Rulings after step 2". Step 3 (build) and step 4 (test run: PASS, 13 `@m10-03` scenarios, full fast suite green) done. Step 5 architect review round 0 (2026-11-27, HEAD 7cae72fd): Accepted with follow-ups; no blocker, no major. Rulings in "Rulings after step 5"; follow-ups in `M10-03b-permissions-follow-ups.md`; one non-blocking OWNER QUESTION (wording for the no-user edge case). Ready to merge on the owner's word. Round 0. No open questions. Ruling 6 got the token-administrator exception (own name as default and extra chooser entry, owner 2026-11-27); scenario "A token administrator lands on its own name with the token note" added.
 
 ## Goal

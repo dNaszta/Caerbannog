@@ -39,6 +39,8 @@ CLOSED by the owner 2026-11-27 ("use recommended sentences"): (a) the two empty-
 Tests first and passing, no unrelated changes, mockup, brief Status and `tests/bdd/README.md` updated.
 
 ## Status
+
+**Closed 2026-12-06: merged to main (35905edb, 2026-11-27), shipped in 1.2.0.** Anything below that says "pending merge", "not merged" or "ready to merge" was true when written and is history.
 - 2026-11-27, step 2 (test developer), points 1 and 4 only; points 2 (by-eye) and 3 (optional holder) are not in this run.
 - Contract for the senior developer: `DisplayPattern(text, noPermission: Boolean = false)` (compile-only stub already in `AccessAnswer.kt`). `AccessMatcher` must set `noPermission = true` for the empty cell (also the no-row hit, your choice, `AccessMatcherTest` pins the empty cell and the empty topic cell) and `MatchPreviewTexts.hitSentence` must build the approved sentences from the flag, never from `text == NO_PERMISSION`. The no-row-on-vhost sentence ("<user> has no permission on <vhost>.") is unchanged. Point 4 (the one-line comment next to `name` in `MatchPreviewViewModel`/`MatchPreviewState`) is yours.
 - Red: `AccessMatcherTest` 3, `MatchPreviewViewModelTest` 3 (core), `@m10-04` 4 runs (empty write, read, configure, empty topic write). Already green by design (guards): the literal "no permission" pattern in `MatchPreviewViewModelTest` (2) and in `AccessMatcherTest`, and the `@m10-04` scenario `A pattern that is spelled "no permission" is shown as a pattern`.

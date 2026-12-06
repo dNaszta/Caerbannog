@@ -3,6 +3,8 @@
 Milestone: M10    Depends on: M10-02    Size: S
 
 ## Status
+
+**Closed 2026-12-06: merged to main (ed92ac65, 2026-11-27), shipped in 1.2.0.** Anything below that says "pending merge", "not merged" or "ready to merge" was true when written and is history.
 Step 1 brief done. Step 2 tests done (commit 672e07bb, red for the right reasons, compile-only stub `AccessState.readErrorBanner: String? = null`). Step 3 built (HEAD f6fa4d8a), step 4 test run PASS. Step 5 architect review round 0: Accepted (2026-11-27, minor and idea findings only); the proposed frame "Who am I: stale (the user cannot be read, D2)" is added to `docs/ux/Access.dc.html` (marked proposed). Ready to merge on the owner's word.
 
 ## Rulings (architect, 2026-11-27, after step 2)

@@ -34,6 +34,8 @@ Mockup committed, reviewed by the owner, spec "Screens and UX" row for Access up
 
 
 ## Status
+
+**Closed 2026-12-06: merged to main (42e97ff9 and 284ec9a5, 2026-11-25), shipped in 1.2.0.** Anything below that says "pending merge", "not merged" or "ready to merge" was true when written and is history.
 Mockup drafted 2026-11-25 on branch `M10-01-access-mockup`, round 2 and round 3 done (round 3 pending the architect's check); awaiting the owner's review of the mockup as a whole (NOT reviewed). Wording approved by the owner on 2026-11-25 ("in wording use recommended"): every "placeholder" pill became "decided" (branch `M10-wording-decided`); no text was changed.
 
 Decided (owner): AQ1, AQ2, AQ3, AQ4, AQ6, AQ7, AQ8, AQ9, AQ10 (AQ2, AQ3, AQ6, AQ8 recorded in the spec by commit d2df4d2e). Wording approved 2026-11-25 (was a placeholder: AQ5, the owner's words for the preview verdicts and the prediction note.

@@ -3,6 +3,8 @@
 Milestone: M10    Depends on: M10-03    Size: S
 
 ## Status
+
+**Closed 2026-12-06: merged to main (498228f7, 2026-11-27), shipped in 1.2.0.** Anything below that says "pending merge", "not merged" or "ready to merge" was true when written and is history.
 Steps 1 to 4 done (tests first, build, test run PASS). Step 5 architect review round 0 (2026-11-27, HEAD 348c0070): Accepted. No blocker, no major; all four scope items verified in the diff. Ready to merge on the owner's word. Not run by the reviewer: brokerTest, brokerSpikeTest, screenshots, by-eye check of the no-user frame.
 
 ## Goal

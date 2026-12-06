@@ -34,6 +34,8 @@ None. Owner decisions 2026-11-30 ("yes to all"): (1) the Check `rule` icon is re
 By-eye result recorded; if point 2 of the scope is done, UI tests green and no unrelated change.
 
 ## Status
+
+**Closed 2026-12-06: merged to main (c6f25db0 and 0900bf26, 2026-11-30), shipped in 1.2.0.** Anything below that says "pending merge", "not merged" or "ready to merge" was true when written and is history.
 - Briefed 2026-11-27 (architect).
 - By-eye point 1 done 2026-11-30 (test developer, by rendering, not by the real app): no blocker or major. Result per frame, all OK: perm-admin, perm-verdicts (match, not match, topic, empty-pattern, unreadable, no row), perm-locked, perm-token, layout-narrow-perm (800 dp), font scale 1.5 (800 dp), host dropdown, long routing key and name. Minor, for the architect: (1) Check has no `rule` icon as the mockup (mockup or code); (2) a dimmed form hides which action was selected (code); (3) at 800 dp the form wraps as two rows, the mockup stacks five (mockup or code); (4) the verdict sentence can break "/" from "orders" (code); (5) permission tables break words per letter at scale 1.5 and below 800 dp (pre-existing code, not the form); (6) empty-pattern sentence wording still open in `M10-04e`. Details in the "By-eye check 2026-11-30" paragraph of `M10-04`. Opt-in test `MatchPreviewScreenshotTest` added (env `CAERBANNOG_SHOT_DIR` sets the folder). Not seen: real app, tab order, real keyboard.
 - Architect rulings 2026-11-30 (looked at all 14 PNGs incl. `verdict-unreadable`, `verdict-norow`, `verdict-empty`; no blocker or major; real app still not run):
