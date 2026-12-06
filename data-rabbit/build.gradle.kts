@@ -47,7 +47,7 @@ dependencies {
 
     // M2-03 part 2: the held connection reads the first offset with queryStreamStats (M2-02 spike
     // decision S1 had it in test scope only). Production scope, and it brings Netty along.
-    implementation("com.rabbitmq:stream-client:1.12.0")
+    implementation("com.rabbitmq:stream-client:1.13.1")
 
     // M6-04: MQTT message publisher (Eclipse Paho 1.2.5, published 2020, passes two-week age rule;
     // zero transitive dependencies; EPL-2.0 / EDL-1.0).

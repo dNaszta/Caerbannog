@@ -12,7 +12,7 @@ kotlin {
 // Libraries: the same stream-client artifact and version data-rabbit already uses; JDK HttpClient for the
 // management API; no argument-parsing library.
 dependencies {
-    implementation("com.rabbitmq:stream-client:1.12.0")
+    implementation("com.rabbitmq:stream-client:1.13.1")
 
     testImplementation(kotlin("test"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.14.4")
